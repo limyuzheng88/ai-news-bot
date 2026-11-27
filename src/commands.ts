@@ -1,0 +1,75 @@
+import { runCheck } from "./check";
+import { normaliseUrl } from "./parse";
+import { resolveSource } from "./sources";
+import { deleteSeen, getSources, saveSources } from "./store";
+import { escapeHtml } from "./telegram";
+import type { Env } from "./types";
+
+export const HELP = [
+  "<b>AI news bot</b> — I check your sources every 3 hours and send new posts with a short summary.",
+  "",
+  "/add &lt;url&gt; [name] — follow a site or RSS feed",
+  "/list — show your sources",
+  "/remove &lt;number&gt; — stop following a source (number from /list)",
+  "/check — check all sources now",
+  "/help — this message",
+].join("\n");
+
+const same = (a: string, b: string) => normaliseUrl(a, a) === normaliseUrl(b, b);
+
+export async function handleCommand(env: Env, text: string): Promise<string> {
+  const [rawCmd, ...args] = text.trim().split(/\s+/);
+  const cmd = rawCmd.toLowerCase().replace(/@\S+$/, "");
+
+  switch (cmd) {
+    case "/list": {
+      const sources = await getSources(env);
+      if (!sources.length) return "You have no sources yet. Add one with /add &lt;url&gt;";
+      return [
+        "<b>Your sources</b>",
+        ...sources.map((s, i) => `${i + 1}. <b>${escapeHtml(s.name)}</b> (${s.kind === "feed" ? "RSS" : "page"})\n   ${escapeHtml(s.url)}`),
+      ].join("\n");
+    }
+
+    case "/add": {
+      const url = args[0];
+      if (!url || !/^https?:\/\/[^\s/]+\.[^\s]+/i.test(url)) return "Please send a full link starting with http:// or https://, e.g.\n/add https://www.anthropic.com/news";
+      const sources = await getSources(env);
+      const dup = sources.find((s) => same(s.url, url) || (s.feedUrl && same(s.feedUrl, url)));
+      if (dup) return `You already follow that as <b>${escapeHtml(dup.name)}</b>.`;
+      let source;
+      try {
+        source = await resolveSource(url, args.slice(1).join(" ") || undefined);
+      } catch (e) {
+        return `I couldn't open that link (${escapeHtml(e instanceof Error ? e.message : String(e))}). Check it and try again.`;
+      }
+      await saveSources(env, [...sources, source]);
+      const r = await runCheck(env, { onlySourceId: source.id });
+      const how = source.kind === "feed" ? "via its RSS feed" : "by scanning the page for new articles";
+      const sample = r.sent ? "I've sent the latest post as a sample." : "I couldn't find any posts on it yet; I'll keep checking.";
+      return `Added <b>${escapeHtml(source.name)}</b> (${how}). ${sample}`;
+    }
+
+    case "/remove": {
+      const sources = await getSources(env);
+      const n = Number(args[0]);
+      if (!Number.isInteger(n) || n < 1 || n > sources.length) {
+        return `Send the number shown in /list, e.g. /remove 2 (you have ${sources.length} source${sources.length === 1 ? "" : "s"}).`;
+      }
+      const [removed] = sources.splice(n - 1, 1);
+      await saveSources(env, sources);
+      await deleteSeen(env, removed.id);
+      return `Removed <b>${escapeHtml(removed.name)}</b>.`;
+    }
+
+    case "/check": {
+      const r = await runCheck(env);
+      const lines = [r.sent ? `Sent ${r.sent} new post${r.sent === 1 ? "" : "s"}.` : "No new posts right now."];
+      if (r.errors.length) lines.push("", "Couldn't check:", ...r.errors.map((e) => `• ${escapeHtml(e)}`));
+      return lines.join("\n");
+    }
+
+    default:
+      return HELP;
+  }
+}

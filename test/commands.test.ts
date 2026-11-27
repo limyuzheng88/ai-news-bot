@@ -74,7 +74,8 @@ describe("worker fetch", () => {
   const update = (chatId: number, text: string) => ({ update_id: 1, message: { chat: { id: chatId }, text } });
   const post = (body: unknown, secret?: string) =>
     new Request("https://w.dev/", { method: "POST", body: JSON.stringify(body), headers: secret ? { "x-telegram-bot-api-secret-token": secret } : {} });
-  const ctx = { waitUntil: (_: Promise<unknown>) => {}, passThroughOnException() {} } as unknown as ExecutionContext;
+  const pending: Promise<unknown>[] = [];
+  const ctx = { waitUntil: (p: Promise<unknown>) => { pending.push(p); }, passThroughOnException() {} } as unknown as ExecutionContext;
 
   it("rejects a wrong webhook secret with 401", async () => {
     const res = await worker.fetch(post(update(42, "/list"), "nope"), await seededEnv(), ctx);
@@ -85,6 +86,7 @@ describe("worker fetch", () => {
     vi.stubGlobal("fetch", m.fn);
     const res = await worker.fetch(post(update(999, "/list"), "hook-secret"), await seededEnv(), ctx);
     expect(res.status).toBe(200);
+    await Promise.all(pending);
     expect(m.calls.length).toBe(0);
   });
   it("replies to the owner's command", async () => {
@@ -92,6 +94,7 @@ describe("worker fetch", () => {
     vi.stubGlobal("fetch", mockFetch({ "https://api.telegram.org/": async (r) => { sent.push(await r.json()); return new Response("{}"); } }).fn);
     const res = await worker.fetch(post(update(42, "/list"), "hook-secret"), await seededEnv(), ctx);
     expect(res.status).toBe(200);
+    await Promise.all(pending);
     expect(sent[0]).toMatchObject({ chat_id: "42" });
   });
   it("answers GET / with ok", async () => {
