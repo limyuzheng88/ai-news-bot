@@ -39,7 +39,7 @@ export async function summarize(env: Env, item: Item, articleText: string): Prom
             parts: [{ text: `${PROMPT}\n\nTitle: ${item.title}\nURL: ${item.url}\n\nArticle:\n${articleText.slice(0, MAX_ARTICLE_CHARS)}` }],
           },
         ],
-        generationConfig: { responseMimeType: "application/json", temperature: 0.3 },
+        generationConfig: { responseMimeType: "application/json" },
       }),
     });
     if (!res.ok) {

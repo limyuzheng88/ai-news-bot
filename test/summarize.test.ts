@@ -31,6 +31,9 @@ describe("summarize", () => {
     expect(r).toEqual({ summary: "Three lines", concept: "RLHF: ..." });
     expect(m.calls[0].url).toContain("/models/gemini-flash-latest:generateContent");
     expect(m.calls[0].headers.get("x-goog-api-key")).toBe("gem-key");
+    // Gemini 3.6+ rejects deprecated sampling params such as temperature.
+    const body: any = await m.calls[0].json();
+    expect(body.generationConfig).toEqual({ responseMimeType: "application/json" });
   });
   it("returns null when Gemini errors", async () => {
     vi.stubGlobal("fetch", mockFetch({ "https://generativelanguage.googleapis.com/": () => new Response("x", { status: 500 }) }).fn);
