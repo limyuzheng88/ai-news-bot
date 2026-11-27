@@ -41,6 +41,7 @@ export async function summarize(env: Env, item: Item, articleText: string): Prom
         ],
         generationConfig: { responseMimeType: "application/json" },
       }),
+      signal: AbortSignal.timeout(25_000),
     });
     if (!res.ok) {
       console.warn("gemini error", res.status, (await res.text()).slice(0, 300));

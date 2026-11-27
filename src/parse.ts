@@ -2,14 +2,24 @@ import type { Item } from "./types";
 
 const ENTITIES: Record<string, string> = {
   amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", "#39": "'",
+  rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“", mdash: "—", ndash: "–", hellip: "…",
+  laquo: "«", raquo: "»", middot: "·", bull: "•", copy: "©", reg: "®", trade: "™", eacute: "é",
 };
+
+function codePoint(n: number, fallback: string): string {
+  try {
+    return String.fromCodePoint(n);
+  } catch {
+    return fallback;
+  }
+}
 
 export function decodeEntities(s: string): string {
   return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+|#39);/gi, (m, e: string) => {
     const k = e.toLowerCase();
     if (k in ENTITIES) return ENTITIES[k];
-    if (k.startsWith("#x")) return String.fromCodePoint(parseInt(k.slice(2), 16));
-    if (k.startsWith("#")) return String.fromCodePoint(parseInt(k.slice(1), 10));
+    if (k.startsWith("#x")) return codePoint(parseInt(k.slice(2), 16), m);
+    if (k.startsWith("#")) return codePoint(parseInt(k.slice(1), 10), m);
     return m;
   });
 }
@@ -19,8 +29,14 @@ const stripTags = (s: string) => s.replace(/<[^>]*>/g, " ");
 const squash = (s: string) => s.replace(/\s+/g, " ").trim();
 const cleanText = (s: string) => squash(decodeEntities(stripTags(stripCdata(s))));
 
+const attrRegexes = new Map<string, RegExp>();
 function attr(tag: string, name: string): string | undefined {
-  const m = tag.match(new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "i"));
+  let re = attrRegexes.get(name);
+  if (!re) {
+    re = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "i");
+    attrRegexes.set(name, re);
+  }
+  const m = tag.match(re);
   return m ? decodeEntities(m[1] ?? m[2]) : undefined;
 }
 
@@ -72,6 +88,19 @@ export function parseFeed(xml: string): Item[] {
   return items;
 }
 
+/** Max HTML parsed per page, to stay inside the Workers free plan's 10 ms CPU budget. */
+export const MAX_LISTING_HTML = 300_000;
+export const MAX_ARTICLE_HTML = 120_000;
+
+/** Drops <head> and anything past `max` characters. */
+export function trimHtml(html: string, max: number): string {
+  const body = html.search(/<body\b/i);
+  return (body >= 0 ? html.slice(body) : html).slice(0, max);
+}
+
+/** Path segments that usually hold articles, even outside the listing page's own path (e.g. OpenAI /news → /index/slug). */
+const ARTICLE_SEGMENTS = new Set(["news", "blog", "blogs", "research", "index", "posts", "articles", "the-batch", "engineering"]);
+
 const SKIP_SEGMENTS = new Set([
   "page", "tag", "tags", "category", "categories", "topic", "topics", "author", "authors",
   "about", "search", "subscribe", "feed", "rss", "login", "signup",
@@ -92,7 +121,8 @@ export function normaliseUrl(href: string, base: string): string | undefined {
 }
 
 /** Links on a listing page that point to articles under that page's path, on the same site. */
-export function extractArticleLinks(html: string, pageUrl: string): Item[] {
+export function extractArticleLinks(rawHtml: string, pageUrl: string): Item[] {
+  const html = trimHtml(rawHtml, MAX_LISTING_HTML);
   const page = new URL(pageUrl);
   const listPath = trimSlash(page.pathname);
   const prefix = listPath === "/" ? "/" : listPath + "/";
@@ -100,23 +130,35 @@ export function extractArticleLinks(html: string, pageUrl: string): Item[] {
   const index = new Map<string, Item>();
   const re = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
   let m: RegExpExecArray | null;
+  const origin = page.origin;
   while ((m = re.exec(html))) {
     const href = attr(m[1], "href");
-    if (!href) continue;
-    const url = normaliseUrl(href, pageUrl);
-    if (!url) continue;
-    const u = new URL(url);
-    if (bareHost(u.hostname) !== bareHost(page.hostname)) continue;
-    if (!u.pathname.startsWith(prefix) || u.pathname === listPath) continue;
-    const rest = u.pathname.slice(prefix.length).split("/").filter(Boolean);
-    if (!rest.length || rest.some((seg) => SKIP_SEGMENTS.has(seg.toLowerCase()))) continue;
-    const text = cleanText(m[2]);
+    if (!href || href[0] === "#" || /^(mailto|tel|javascript):/i.test(href)) continue;
+    let url: string | undefined;
+    let pathname: string;
+    if (href[0] === "/" && href[1] !== "/") {
+      // Fast path for site-relative links (most of them): avoid URL parsing, which dominates CPU time.
+      pathname = trimSlash(href.split(/[?#]/, 1)[0]);
+      url = origin + pathname;
+    } else {
+      url = normaliseUrl(href, pageUrl);
+      if (!url) continue;
+      const u = new URL(url);
+      if (bareHost(u.hostname) !== bareHost(page.hostname)) continue;
+      pathname = u.pathname;
+    }
+    if (pathname === listPath) continue;
+    const segs = pathname.split("/").filter(Boolean);
+    const underListing = listPath !== "/" && pathname.startsWith(prefix);
+    const articleStyle = segs.length >= 2 && ARTICLE_SEGMENTS.has(segs[0].toLowerCase());
+    if (!underListing && !articleStyle) continue;
+    if (segs.some((seg) => SKIP_SEGMENTS.has(seg.toLowerCase()))) continue;
     const existing = index.get(url);
     if (existing) {
-      if (!existing.title) existing.title = text;
+      if (!existing.title) existing.title = cleanText(m[2]);
       continue;
     }
-    const item = { url, title: text };
+    const item = { url, title: cleanText(m[2]) };
     index.set(url, item);
     out.push(item);
   }
@@ -128,7 +170,7 @@ export function extractArticleLinks(html: string, pageUrl: string): Item[] {
 
 /** Readable text for summarising: prefers <article>/<main>, drops scripts and markup. */
 export function htmlToText(html: string, max: number): string {
-  let h = html.replace(/<(script|style|noscript|svg|head|nav|footer)\b[\s\S]*?<\/\1>/gi, " ");
+  let h = trimHtml(html, MAX_ARTICLE_HTML).replace(/<(script|style|noscript|svg|head|nav|footer)\b[\s\S]*?<\/\1>/gi, " ");
   const main = firstTag(h, "article") ?? firstTag(h, "main");
   if (main && main.length > 500) h = main;
   return cleanText(h).slice(0, max);

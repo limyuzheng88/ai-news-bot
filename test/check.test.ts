@@ -123,3 +123,87 @@ describe("resolveSource", () => {
     await expect(resolveSource("https://nope.ex/")).rejects.toThrow(/404/);
   });
 });
+
+describe("runCheck — review fixes", () => {
+  const feedSrc: Source = { id: "f", name: "Big Feed", url: "https://feed.ex/", feedUrl: "https://feed.ex/rss.xml", kind: "feed", addedAt: "t" };
+  const rss = (n: number) =>
+    `<rss><channel>${Array.from({ length: n }, (_, i) => `<item><title>Item ${n - i}</title><link>https://feed.ex/i${n - i}</link></item>`).join("")}</channel></rss>`;
+
+  it("a feed listing more than 300 items keeps delivering new posts", async () => {
+    const env = makeEnv();
+    await saveSources(env, [feedSrc]);
+    let n = 350;
+    const sent: string[] = [];
+    vi.stubGlobal("fetch", mockFetch({
+      "https://feed.ex/rss.xml": () => new Response(rss(n), { headers: { "content-type": "application/rss+xml" } }),
+      "https://feed.ex/i": () => new Response("<p>body</p>"),
+      "https://generativelanguage.googleapis.com/": gemini,
+      "https://api.telegram.org/": async (req) => { sent.push(((await req.json()) as any).text); return new Response("{}"); },
+    }).fn);
+    expect((await runCheck(env)).sent).toBe(1); // sample
+    expect((await runCheck(env)).sent).toBe(0); // nothing new
+    n = 351;
+    expect((await runCheck(env)).sent).toBe(1);
+    expect(sent.at(-1)).toContain("https://feed.ex/i351");
+    expect((await runCheck(env)).sent).toBe(0);
+  });
+
+  it("records each delivered post immediately, so a run cut short never resends", async () => {
+    const env = makeEnv();
+    await saveSources(env, [blog]);
+    await saveSeen(env, "b", ["https://blog.ex/posts/p1"]);
+    const seenAtSecondSend: string[][] = [];
+    let sends = 0;
+    vi.stubGlobal("fetch", mockFetch({
+      "https://blog.ex/posts/p": () => new Response("<p>x</p>"),
+      "https://blog.ex/posts": () => new Response(links(3)),
+      "https://generativelanguage.googleapis.com/": gemini,
+      "https://api.telegram.org/": async () => {
+        if (++sends === 2) seenAtSecondSend.push(await getSeen(env, "b"));
+        return new Response("{}");
+      },
+    }).fn);
+    await runCheck(env);
+    expect(seenAtSecondSend[0]).toContain("https://blog.ex/posts/p2");
+  });
+
+  it("a post Telegram permanently rejects (HTTP 400) is not retried forever", async () => {
+    const env = makeEnv();
+    await saveSources(env, [blog]);
+    await saveSeen(env, "b", ["https://blog.ex/posts/p1"]);
+    vi.stubGlobal("fetch", mockFetch({
+      "https://blog.ex/posts/p": () => new Response("<p>x</p>"),
+      "https://blog.ex/posts": () => new Response(links(2)),
+      "https://generativelanguage.googleapis.com/": gemini,
+      "https://api.telegram.org/": () => new Response('{"ok":false}', { status: 400 }),
+    }).fn);
+    await runCheck(env);
+    expect(await getSeen(env, "b")).toContain("https://blog.ex/posts/p2");
+  });
+
+  it("respects a smaller maxItems (used by /check from chat)", async () => {
+    const env = makeEnv();
+    await saveSources(env, [blog]);
+    await saveSeen(env, "b", ["https://blog.ex/posts/p1"]);
+    setup(() => links(4));
+    expect((await runCheck(env, { maxItems: 1 })).sent).toBe(1);
+  });
+});
+
+describe("runCheck — rotation (keeps each scheduled run inside the CPU budget)", () => {
+  it("with rotate, each run checks the next single source in turn", async () => {
+    const env = makeEnv();
+    const a: Source = { ...blog, id: "a", name: "A", url: "https://a.ex/posts" };
+    const b: Source = { ...blog, id: "b", name: "B", url: "https://b.ex/posts" };
+    await saveSources(env, [a, b]);
+    const m = mockFetch({ "https://a.ex/posts": () => new Response(""), "https://b.ex/posts": () => new Response("") });
+    vi.stubGlobal("fetch", m.fn);
+    const order: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      const before = m.calls.length;
+      await runCheck(env, { rotate: true });
+      order.push(...m.calls.slice(before).map((r) => new URL(r.url).hostname));
+    }
+    expect(order).toEqual(["a.ex", "b.ex", "a.ex"]);
+  });
+});

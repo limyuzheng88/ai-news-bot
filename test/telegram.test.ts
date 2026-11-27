@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { escapeHtml, formatPost, sendMessage } from "../src/telegram";
+import { escapeHtml, formatPost, sendMessage, sendMessageStatus } from "../src/telegram";
 import { makeEnv, mockFetch } from "./helpers";
 import type { Source } from "../src/types";
 
@@ -33,5 +33,16 @@ describe("telegram", () => {
   it("sendMessage returns false on API error", async () => {
     vi.stubGlobal("fetch", mockFetch({ "https://api.telegram.org/": () => new Response('{"ok":false}', { status: 400 }) }).fn);
     expect(await sendMessage(makeEnv(), "42", "x")).toBe(false);
+  });
+});
+
+describe("telegram — review fixes", () => {
+  it("truncates very long titles and summaries to stay under Telegram's 4096-char limit", () => {
+    const msg = formatPost(src, { url: "https://x.com/a", title: "T".repeat(5000) }, { summary: "S".repeat(5000), concept: "C".repeat(5000) });
+    expect(msg.length).toBeLessThan(4096);
+  });
+  it("reports a 400 from Telegram as a permanent rejection", async () => {
+    vi.stubGlobal("fetch", mockFetch({ "https://api.telegram.org/": () => new Response("{}", { status: 400 }) }).fn);
+    expect(await sendMessageStatus(makeEnv(), "42", "x")).toBe("rejected");
   });
 });

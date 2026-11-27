@@ -2,7 +2,7 @@ import { extractArticleLinks, extractTitle, findFeedLink, isFeed, parseFeed } fr
 import type { Item, Source } from "./types";
 
 const UA = "Mozilla/5.0 (compatible; ai-news-bot/1.0; +https://github.com)";
-const TIMEOUT_MS = 15000;
+const TIMEOUT_MS = 10_000;
 
 export async function get(url: string): Promise<{ body: string; contentType: string }> {
   const res = await fetch(url, {

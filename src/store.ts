@@ -22,9 +22,12 @@ export async function saveSources(env: Env, sources: Source[]): Promise<void> {
 
 export const getSeen = (env: Env, id: string) => readJson<string[]>(env, seenKey(id), []);
 
-/** Stores the newest SEEN_CAP urls (the array is ordered oldest → newest). */
-export async function saveSeen(env: Env, id: string, urls: string[]): Promise<void> {
-  await env.STATE.put(seenKey(id), JSON.stringify(urls.slice(-SEEN_CAP)));
+/**
+ * Stores the newest urls (array ordered oldest → newest). Keeps at least SEEN_CAP,
+ * or `minKeep` when more are needed (a feed that lists more items than the cap).
+ */
+export async function saveSeen(env: Env, id: string, urls: string[], minKeep = 0): Promise<void> {
+  await env.STATE.put(seenKey(id), JSON.stringify(urls.slice(-Math.max(SEEN_CAP, minKeep))));
 }
 
 export async function deleteSeen(env: Env, id: string): Promise<void> {

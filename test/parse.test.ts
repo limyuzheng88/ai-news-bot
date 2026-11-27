@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isFeed, findFeedLink, parseFeed, extractArticleLinks, htmlToText, extractTitle } from "../src/parse";
+import { isFeed, findFeedLink, parseFeed, extractArticleLinks, htmlToText, extractTitle, decodeEntities, trimHtml } from "../src/parse";
 
 const RSS = `<?xml version="1.0"?><rss version="2.0"><channel><title>OpenAI News</title>
 <item><title><![CDATA[Introducing GPT & friends]]></title><link>https://openai.com/index/gpt-x/</link></item>
@@ -77,5 +77,28 @@ describe("htmlToText / extractTitle", () => {
     expect(extractTitle(`<title>Site | X</title><meta property="og:title" content="Real &amp; title">`)).toBe("Real & title");
     expect(extractTitle(`<title> Plain </title>`)).toBe("Plain");
     expect(extractTitle(`<p>none</p>`)).toBeUndefined();
+  });
+});
+
+describe("parse — review fixes", () => {
+  it("decodes common typographic entities", () => {
+    expect(decodeEntities("OpenAI&rsquo;s &ldquo;GPT&rdquo; &mdash; more&hellip;")).toBe("OpenAI’s “GPT” — more…");
+  });
+  it("does not throw on an out-of-range numeric entity", () => {
+    expect(() => decodeEntities("x&#99999999;y")).not.toThrow();
+  });
+  it("finds articles outside the listing path when they use a common article path (e.g. OpenAI /index/)", () => {
+    const html = `<a href="/index/new-model/">New model</a><a href="/pricing">Pricing</a>`;
+    expect(extractArticleLinks(html, "https://openai.com/news/").map((i) => i.url)).toEqual(["https://openai.com/index/new-model"]);
+  });
+  it("a root listing page only accepts article-style paths, not every page", () => {
+    const html = `<a href="/blog/post-1">Post</a><a href="/careers">Careers</a><a href="/pricing">Pricing</a>`;
+    expect(extractArticleLinks(html, "https://ex.com/").map((i) => i.url)).toEqual(["https://ex.com/blog/post-1"]);
+  });
+  it("trimHtml keeps only the body, capped in size", () => {
+    const big = `<head>${"h".repeat(5000)}</head><body>${"x".repeat(600_000)}</body>`;
+    const out = trimHtml(big, 100_000);
+    expect(out.startsWith("<body")).toBe(true);
+    expect(out.length).toBe(100_000);
   });
 });

@@ -2,7 +2,7 @@ import { extractTitle, htmlToText } from "./parse";
 import { fetchItems, get } from "./sources";
 import { getSeen, getSources, saveSeen, saveSources } from "./store";
 import { summarize, MAX_ARTICLE_CHARS } from "./summarize";
-import { formatPost, sendMessage } from "./telegram";
+import { formatPost, sendMessageStatus, type SendStatus } from "./telegram";
 import type { Env, Item, Source } from "./types";
 
 export const MAX_ITEMS_PER_SOURCE = 3;
@@ -13,6 +13,7 @@ export const FLOOD_THRESHOLD = 15;
 const SUBREQUEST_BUDGET = 45;
 const REQUESTS_PER_ITEM = 3; // article + Gemini + Telegram
 const SEEDED_KEY = "seeded";
+const CURSOR_KEY = "cursor";
 
 export const DEFAULT_SOURCES: Source[] = [
   { id: "openai", name: "OpenAI News", url: "https://openai.com/news/", feedUrl: "https://openai.com/news/rss.xml", kind: "feed", addedAt: "2026-11-27T00:00:00Z" },
@@ -25,7 +26,8 @@ export interface CheckResult {
   errors: string[];
 }
 
-async function ensureSeeded(env: Env): Promise<Source[]> {
+/** Adds the starter sources the very first time the bot is used (never again after you remove them). */
+export async function ensureSeeded(env: Env): Promise<Source[]> {
   const sources = await getSources(env);
   if (sources.length || (await env.STATE.get(SEEDED_KEY))) return sources;
   await saveSources(env, DEFAULT_SOURCES);
@@ -33,7 +35,7 @@ async function ensureSeeded(env: Env): Promise<Source[]> {
   return DEFAULT_SOURCES;
 }
 
-async function deliver(env: Env, source: Source, item: Item): Promise<boolean> {
+async function deliver(env: Env, source: Source, item: Item): Promise<SendStatus> {
   let title = item.title;
   let text = "";
   try {
@@ -45,15 +47,30 @@ async function deliver(env: Env, source: Source, item: Item): Promise<boolean> {
   }
   const full = { ...item, title };
   const sum = text ? await summarize(env, full, text) : null;
-  return sendMessage(env, env.ALLOWED_CHAT_ID, formatPost(source, full, sum));
+  return sendMessageStatus(env, env.ALLOWED_CHAT_ID, formatPost(source, full, sum));
 }
 
-export async function runCheck(env: Env, opts: { onlySourceId?: string } = {}): Promise<CheckResult> {
+export interface CheckOptions {
+  /** Check just this source (used right after /add). */
+  onlySourceId?: string;
+  /** Max posts to deliver in this run. */
+  maxItems?: number;
+  /** Check one source per run, taking turns (used by the hourly cron to stay within the CPU limit). */
+  rotate?: boolean;
+}
+
+export async function runCheck(env: Env, opts: CheckOptions = {}): Promise<CheckResult> {
   let sources = await ensureSeeded(env);
   if (opts.onlySourceId) sources = sources.filter((s) => s.id === opts.onlySourceId);
+  if (opts.rotate && sources.length) {
+    const cursor = Number(await env.STATE.get(CURSOR_KEY)) || 0;
+    sources = [sources[cursor % sources.length]];
+    await env.STATE.put(CURSOR_KEY, String((cursor + 1) % 1_000_000));
+  }
 
   const result: CheckResult = { sent: 0, errors: [] };
-  let budget = Math.min(MAX_ITEMS_PER_RUN, Math.floor((SUBREQUEST_BUDGET - sources.length) / REQUESTS_PER_ITEM));
+  const cap = opts.maxItems ?? MAX_ITEMS_PER_RUN;
+  let budget = Math.min(cap, Math.floor((SUBREQUEST_BUDGET - sources.length) / REQUESTS_PER_ITEM));
 
   for (const source of sources) {
     try {
@@ -63,27 +80,36 @@ export async function runCheck(env: Env, opts: { onlySourceId?: string } = {}): 
       const fresh = items.filter((i) => !seenSet.has(i.url));
       if (!fresh.length) continue;
 
+      // "Seen" is rebuilt from what the source lists right now, so a feed listing more
+      // items than SEEN_CAP never forgets (and re-discovers) its own older posts.
+      const listedSet = new Set(items.map((i) => i.url));
+      const persist = async () => {
+        const listedSeen = [...items].reverse().map((i) => i.url).filter((u) => seenSet.has(u));
+        const history = seen.filter((u) => !listedSet.has(u));
+        await saveSeen(env, source.id, [...history, ...listedSeen], listedSeen.length);
+      };
+
       let toSend: Item[];
-      let markSeen: Item[] = [];
       if (!seen.length || fresh.length > FLOOD_THRESHOLD) {
-        // First check of this source (or a layout change): absorb everything, sample the newest on first check.
-        markSeen = [...fresh].reverse();
+        // First check of this source (or a layout change): absorb everything; on a first check, sample the newest.
+        fresh.forEach((i) => seenSet.add(i.url));
+        await persist();
         toSend = !seen.length ? fresh.slice(0, 1) : [];
       } else {
         toSend = fresh.slice(-MAX_ITEMS_PER_SOURCE).reverse(); // oldest unseen first
       }
 
-      const delivered: string[] = [];
       for (const item of toSend) {
         if (budget <= 0) break;
         budget--;
-        if (await deliver(env, source, item)) {
-          delivered.push(item.url);
-          result.sent++;
+        const status = await deliver(env, source, item);
+        if (status === "sent") result.sent++;
+        if (status !== "failed" && !seenSet.has(item.url)) {
+          // Saved after every post, so a run that is cut short never sends it twice.
+          seenSet.add(item.url);
+          await persist();
         }
       }
-      const newSeen = [...markSeen.map((i) => i.url), ...delivered.filter((u) => !markSeen.some((i) => i.url === u))];
-      if (newSeen.length) await saveSeen(env, source.id, [...seen, ...newSeen]);
     } catch (e) {
       result.errors.push(`${source.name}: ${e instanceof Error ? e.message : String(e)}`);
     }

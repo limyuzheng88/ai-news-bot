@@ -2,9 +2,10 @@ name = "ai-news-bot"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
 
-# Check sources every 3 hours (UTC).
+# Every hour, check ONE source (taking turns), so each run stays inside the free plan's CPU limit.
+# With 3 sources, each source is checked every 3 hours; with 6 sources, every 6 hours.
 [triggers]
-crons = ["0 */3 * * *"]
+crons = ["0 * * * *"]
 
 # Create with: npx wrangler kv namespace create STATE  — then paste the id below.
 [[kv_namespaces]]
@@ -14,5 +15,5 @@ id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
 [vars]
 GEMINI_MODEL = "gemini-flash-latest"
 
-# Secrets (set with `npx wrangler secret put <NAME>`, never commit them):
+# Secrets are uploaded by the Deploy workflow from GitHub secrets (see README); never commit them:
 # TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET, GEMINI_API_KEY, ALLOWED_CHAT_ID

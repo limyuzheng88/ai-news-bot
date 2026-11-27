@@ -2,7 +2,7 @@
 
 A personal Telegram bot that watches AI news sites (OpenAI, Anthropic, The Batch, or any others you add) and sends you each new post with a 3-sentence summary and one **key concept** explained in plain English.
 
-- Runs free on **Cloudflare Workers**, checking every 3 hours.
+- Runs free on **Cloudflare Workers**. Every hour it checks one of your sources in turn, so with 3 sources each one is checked every 3 hours.
 - Summaries come from **Google Gemini Flash** on its free tier.
 - Manage sources from Telegram with `/add`, `/list`, `/remove`, `/check` and `/help`.
 - **CI/CD on GitHub Actions:** every push and pull request is type-checked and tested, and every merge to `main` deploys automatically.
@@ -10,7 +10,7 @@ A personal Telegram bot that watches AI news sites (OpenAI, Anthropic, The Batch
 ```
 Telegram ──webhook──▶ Cloudflare Worker ──▶ KV (sources + already-sent posts)
                          ▲   │
-           cron every 3h ┘   ├──▶ source sites (RSS feed or page scan)
+          cron hourly ──┘   ├──▶ source sites (RSS feed or page scan)
                              └──▶ Gemini (summary) ──▶ Telegram message
 ```
 
@@ -58,7 +58,7 @@ Go to **Actions → Deploy → Run workflow**. Later deploys happen on their own
 3. Points Telegram at the worker and sets up the bot's command menu.
 
 ### 6. Try it
-In Telegram, send `/help`, then `/check`. On the first check the bot adds the three starter sources and sends you the latest post from each. After that it checks every 3 hours, and you can also send `/check` at any time.
+In Telegram, send `/help`, then `/check`. The bot starts with three sources (OpenAI News, Anthropic News, The Batch) and sends you the latest post from each as a sample. After that it checks one source per hour in turn, and you can send `/check` at any time.
 
 ### 7. Protect `main` (recommended)
 In **Settings → Branches → Add rule** for `main`, turn on **Require a pull request before merging** and **Require status checks to pass**, then select **test**. Broken code can then never be deployed.
@@ -72,12 +72,12 @@ In **Settings → Branches → Add rule** for `main`, turn on **Require a pull r
 | `/add <url> [name]` | Follows a site. Paste the normal page address (e.g. `https://huggingface.co/blog`). The bot uses the site's RSS feed if it has one, and otherwise scans the page for new article links. It sends the latest post as a sample. |
 | `/list` | Shows your numbered sources. |
 | `/remove <n>` | Stops following source number *n* from `/list`. |
-| `/check` | Checks everything now, and tells you about any site it couldn't reach. |
+| `/check` | Checks every source now and sends up to 3 new posts (any others come with the next hourly run). Tells you about any site it couldn't reach. |
 | `/help` | Shows the commands. |
 
 The bot is designed not to flood you:
 - A new source sends only its newest post. Older posts are marked as already seen.
-- It sends at most 3 posts per source and 8 in total per check. Any extras arrive at the next check.
+- It sends at most 3 posts per check. Any extras arrive at the next check.
 - If a site suddenly shows lots of "new" links (usually because it was redesigned), the bot marks them seen instead of sending them.
 
 ## Changing the code (the CI/CD flow)
@@ -91,7 +91,7 @@ git commit -am "..." && git push -u origin my-change
 ```
 Open a pull request. **CI** runs the type check, the tests and a test build. Merge it, and **Deploy** puts it live. Dependabot opens weekly pull requests to keep dependencies and Actions up to date.
 
-To change the AI model, edit `GEMINI_MODEL` in `wrangler.toml`. `gemini-flash-latest` always points to Google's newest Flash model. To change how often the bot checks, edit `crons` in `wrangler.toml` (cron times are in UTC).
+To change the AI model, edit `GEMINI_MODEL` in `wrangler.toml`. `gemini-flash-latest` always points to Google's newest Flash model. To change how often the bot checks, edit `crons` in `wrangler.toml` (cron times are in UTC). Each run checks one source, so with more sources each one is checked less often: 6 sources means each is checked every 6 hours.
 
 ## Project layout
 
@@ -119,5 +119,5 @@ docs/design.md    design decisions
 - **Logs:** Cloudflare dashboard → Workers & Pages → `ai-news-bot` → **Logs**.
 
 ## Limits on the free plans
-- Cloudflare Workers Free: 100,000 requests/day, 10 ms CPU per run, 50 outbound requests per run, and 1,000 KV writes/day. This bot uses a small fraction of each.
+- Cloudflare Workers Free: 100,000 requests/day, 10 ms CPU per run, 50 outbound requests per run, and 1,000 KV writes/day. The bot is built to fit: one source per run, large pages trimmed before parsing, and progress saved after every post, so a run that hits a limit never sends duplicates. After your first deploy, check **Workers & Pages → ai-news-bot → Logs** for "Exceeded CPU" errors. If you see them often, the Workers Paid plan (US$5/month) removes the limit.
 - Gemini free tier: rate-limited per project. On the free tier Google may use your requests to improve its products. That's acceptable here, because the bot only sends public blog posts.

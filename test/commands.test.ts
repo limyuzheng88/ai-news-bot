@@ -102,3 +102,23 @@ describe("worker fetch", () => {
     expect(await res.text()).toBe("ok");
   });
 });
+
+describe("commands — review fixes", () => {
+  it("/list before the first scheduled check shows the three starter sources", async () => {
+    const out = await handleCommand(makeEnv(), "/list");
+    expect(out).toContain("OpenAI News");
+    expect(out).toContain("The Batch");
+  });
+  it("an internal error is reported with HTML escaped so Telegram accepts it", async () => {
+    const env = await seededEnv();
+    (env.STATE as any).get = async () => { throw new Error("bad <thing> & co"); };
+    const sent: any[] = [];
+    vi.stubGlobal("fetch", mockFetch({ "https://api.telegram.org/": async (r) => { sent.push(await r.json()); return new Response("{}"); } }).fn);
+    const pending: Promise<unknown>[] = [];
+    const ctx = { waitUntil: (p: Promise<unknown>) => { pending.push(p); }, passThroughOnException() {} } as unknown as ExecutionContext;
+    const req = new Request("https://w.dev/", { method: "POST", body: JSON.stringify({ message: { chat: { id: 42 }, text: "/list" } }), headers: { "x-telegram-bot-api-secret-token": "hook-secret" } });
+    await worker.fetch(req, env, ctx);
+    await Promise.all(pending);
+    expect(sent[0].text).toContain("bad &lt;thing&gt; &amp; co");
+  });
+});

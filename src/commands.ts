@@ -1,9 +1,11 @@
-import { runCheck } from "./check";
+import { ensureSeeded, runCheck } from "./check";
 import { normaliseUrl } from "./parse";
 import { resolveSource } from "./sources";
 import { deleteSeen, getSources, saveSources } from "./store";
 import { escapeHtml } from "./telegram";
 import type { Env } from "./types";
+
+export const CHAT_CHECK_MAX_ITEMS = 3;
 
 export const HELP = [
   "<b>AI news bot</b> — I check your sources every 3 hours and send new posts with a short summary.",
@@ -23,7 +25,7 @@ export async function handleCommand(env: Env, text: string): Promise<string> {
 
   switch (cmd) {
     case "/list": {
-      const sources = await getSources(env);
+      const sources = await ensureSeeded(env);
       if (!sources.length) return "You have no sources yet. Add one with /add &lt;url&gt;";
       return [
         "<b>Your sources</b>",
@@ -34,7 +36,7 @@ export async function handleCommand(env: Env, text: string): Promise<string> {
     case "/add": {
       const url = args[0];
       if (!url || !/^https?:\/\/[^\s/]+\.[^\s]+/i.test(url)) return "Please send a full link starting with http:// or https://, e.g.\n/add https://www.anthropic.com/news";
-      const sources = await getSources(env);
+      const sources = await ensureSeeded(env);
       const dup = sources.find((s) => same(s.url, url) || (s.feedUrl && same(s.feedUrl, url)));
       if (dup) return `You already follow that as <b>${escapeHtml(dup.name)}</b>.`;
       let source;
@@ -63,8 +65,10 @@ export async function handleCommand(env: Env, text: string): Promise<string> {
     }
 
     case "/check": {
-      const r = await runCheck(env);
+      // Kept small so the reply fits in the time Cloudflare allows after answering Telegram.
+      const r = await runCheck(env, { maxItems: CHAT_CHECK_MAX_ITEMS });
       const lines = [r.sent ? `Sent ${r.sent} new post${r.sent === 1 ? "" : "s"}.` : "No new posts right now."];
+      if (r.sent >= CHAT_CHECK_MAX_ITEMS) lines.push("Any others will arrive with the next scheduled check.");
       if (r.errors.length) lines.push("", "Couldn't check:", ...r.errors.map((e) => `• ${escapeHtml(e)}`));
       return lines.join("\n");
     }

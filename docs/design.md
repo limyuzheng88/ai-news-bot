@@ -63,3 +63,10 @@ Email delivery, weekly digest mode, multiple users, web dashboard.
 
 ## Left to the builder
 Exact link-filtering heuristics, message wording, test structure.
+
+## Changes after code review (2026-11-27)
+- Cron is hourly and checks one source per run in rotation (each source every N hours for N sources), to fit the 10 ms CPU limit.
+- "Seen" is rebuilt from the source's current listing (never capped below the listing size), and saved after every delivered post.
+- `/check` from chat delivers at most 3 posts. Telegram 4xx rejections are marked seen. Gemini, Telegram and site fetches have timeouts.
+- Page scan also accepts common article paths outside the listing path (e.g. OpenAI `/news` → `/index/<slug>`). A root listing only accepts article-style paths.
+- Starter sources are added on first use of `/list`, `/add` or any check.
