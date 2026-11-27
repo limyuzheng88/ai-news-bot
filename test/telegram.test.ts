@@ -27,7 +27,7 @@ describe("telegram", () => {
     vi.stubGlobal("fetch", m.fn);
     expect(await sendMessage(makeEnv(), "42", "<b>hi</b>")).toBe(true);
     expect(m.calls[0].url).toBe("https://api.telegram.org/bottg-token/sendMessage");
-    const body = await m.calls[0].json();
+    const body: any = await m.calls[0].json();
     expect(body).toMatchObject({ chat_id: "42", text: "<b>hi</b>", parse_mode: "HTML" });
   });
   it("sendMessage returns false on API error", async () => {

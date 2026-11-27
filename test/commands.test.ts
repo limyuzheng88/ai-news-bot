@@ -1,0 +1,101 @@
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { handleCommand } from "../src/commands";
+import worker from "../src/index";
+import { getSources, saveSources, getSeen, saveSeen } from "../src/store";
+import { makeEnv, mockFetch } from "./helpers";
+import type { Source } from "../src/types";
+
+afterEach(() => vi.unstubAllGlobals());
+
+const s = (id: string, name: string, url: string): Source => ({ id, name, url, kind: "page", addedAt: "t" });
+const seededEnv = async () => {
+  const env = makeEnv();
+  await env.STATE.put("seeded", "1");
+  return env;
+};
+
+describe("handleCommand", () => {
+  it("/list with no sources", async () => {
+    expect(await handleCommand(await seededEnv(), "/list")).toMatch(/no sources/i);
+  });
+  it("/list numbers sources", async () => {
+    const env = await seededEnv();
+    await saveSources(env, [s("a", "A & Co", "https://a.com"), s("b", "B", "https://b.com")]);
+    const out = await handleCommand(env, "/list");
+    expect(out).toContain("1. <b>A &amp; Co</b>");
+    expect(out).toContain("2. <b>B</b>");
+  });
+  it("/add rejects a non-URL", async () => {
+    expect(await handleCommand(await seededEnv(), "/add hello")).toMatch(/http/i);
+  });
+  it("/add rejects a duplicate", async () => {
+    const env = await seededEnv();
+    await saveSources(env, [s("a", "A", "https://a.com/news")]);
+    expect(await handleCommand(env, "/add https://a.com/news/")).toMatch(/already/i);
+  });
+  it("/add resolves, saves and sends a sample", async () => {
+    const env = await seededEnv();
+    const sent: string[] = [];
+    vi.stubGlobal("fetch", mockFetch({
+      "https://ex.com/blog/p1": () => new Response("<title>P1</title>"),
+      "https://ex.com/blog": () => new Response(`<title>Ex</title><a href="/blog/p1">P1</a>`, { headers: { "content-type": "text/html" } }),
+      "https://generativelanguage.googleapis.com/": () => new Response("{}"),
+      "https://api.telegram.org/": async (r) => { sent.push(((await r.json()) as any).text); return new Response("{}"); },
+    }).fn);
+    const out = await handleCommand(env, "/add https://ex.com/blog My Blog");
+    expect(out).toContain("My Blog");
+    expect((await getSources(env))[0]).toMatchObject({ name: "My Blog", kind: "page" });
+    expect(sent.length).toBe(1);
+  });
+  it("/remove with out-of-range or non-numeric index changes nothing", async () => {
+    const env = await seededEnv();
+    await saveSources(env, [s("a", "A", "https://a.com")]);
+    expect(await handleCommand(env, "/remove 9")).toMatch(/\/list/);
+    expect(await handleCommand(env, "/remove x")).toMatch(/\/list/);
+    expect((await getSources(env)).length).toBe(1);
+  });
+  it("/remove deletes the source and its history", async () => {
+    const env = await seededEnv();
+    await saveSources(env, [s("a", "A", "https://a.com"), s("b", "B", "https://b.com")]);
+    await saveSeen(env, "a", ["u"]);
+    expect(await handleCommand(env, "/remove 1")).toContain("A");
+    expect((await getSources(env)).map((x) => x.id)).toEqual(["b"]);
+    expect(await getSeen(env, "a")).toEqual([]);
+  });
+  it("/help and unknown text show help; @botname suffix is accepted", async () => {
+    const env = await seededEnv();
+    expect(await handleCommand(env, "/help")).toContain("/add");
+    expect(await handleCommand(env, "hi")).toContain("/add");
+    expect(await handleCommand(env, "/list@MyAiBot")).toMatch(/no sources/i);
+  });
+});
+
+describe("worker fetch", () => {
+  const update = (chatId: number, text: string) => ({ update_id: 1, message: { chat: { id: chatId }, text } });
+  const post = (body: unknown, secret?: string) =>
+    new Request("https://w.dev/", { method: "POST", body: JSON.stringify(body), headers: secret ? { "x-telegram-bot-api-secret-token": secret } : {} });
+  const ctx = { waitUntil: (_: Promise<unknown>) => {}, passThroughOnException() {} } as unknown as ExecutionContext;
+
+  it("rejects a wrong webhook secret with 401", async () => {
+    const res = await worker.fetch(post(update(42, "/list"), "nope"), await seededEnv(), ctx);
+    expect(res.status).toBe(401);
+  });
+  it("ignores messages from other chats", async () => {
+    const m = mockFetch({ "https://api.telegram.org/": () => new Response("{}") });
+    vi.stubGlobal("fetch", m.fn);
+    const res = await worker.fetch(post(update(999, "/list"), "hook-secret"), await seededEnv(), ctx);
+    expect(res.status).toBe(200);
+    expect(m.calls.length).toBe(0);
+  });
+  it("replies to the owner's command", async () => {
+    const sent: any[] = [];
+    vi.stubGlobal("fetch", mockFetch({ "https://api.telegram.org/": async (r) => { sent.push(await r.json()); return new Response("{}"); } }).fn);
+    const res = await worker.fetch(post(update(42, "/list"), "hook-secret"), await seededEnv(), ctx);
+    expect(res.status).toBe(200);
+    expect(sent[0]).toMatchObject({ chat_id: "42" });
+  });
+  it("answers GET / with ok", async () => {
+    const res = await worker.fetch(new Request("https://w.dev/"), await seededEnv(), ctx);
+    expect(await res.text()).toBe("ok");
+  });
+});
