@@ -1,0 +1,72 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Insert KV namespace id
+        env:
+          KV_NAMESPACE_ID: ${{ vars.KV_NAMESPACE_ID }}
+        run: |
+          if [ -z "$KV_NAMESPACE_ID" ]; then echo "::error::Set the KV_NAMESPACE_ID repository variable (see README)"; exit 1; fi
+          sed -i "s/REPLACE_WITH_YOUR_KV_NAMESPACE_ID/$KV_NAMESPACE_ID/" wrangler.toml
+
+      - name: Deploy worker and secrets
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          secrets: |
+            TELEGRAM_BOT_TOKEN
+            TELEGRAM_WEBHOOK_SECRET
+            GEMINI_API_KEY
+            ALLOWED_CHAT_ID
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ALLOWED_CHAT_ID: ${{ secrets.ALLOWED_CHAT_ID }}
+
+      - name: Point Telegram at the worker
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
+          WORKER_URL: ${{ vars.WORKER_URL }}
+        run: |
+          if [ -z "$WORKER_URL" ]; then echo "::warning::WORKER_URL variable not set; skipping webhook registration (see README)"; exit 0; fi
+          api="https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}"
+          curl -fsS "$api/setWebhook" \
+            --form-string "url=${WORKER_URL}" \
+            --form-string "secret_token=${TELEGRAM_WEBHOOK_SECRET}" \
+            --form-string 'allowed_updates=["message"]' > /dev/null
+          curl -fsS "$api/setMyCommands" -H 'content-type: application/json' -d '{"commands":[
+            {"command":"list","description":"Show your sources"},
+            {"command":"add","description":"Follow a site: /add <url> [name]"},
+            {"command":"remove","description":"Stop following: /remove <number>"},
+            {"command":"check","description":"Check all sources now"},
+            {"command":"help","description":"How to use this bot"}]}' > /dev/null
+          echo "Webhook and command menu registered."
