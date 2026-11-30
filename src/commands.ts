@@ -10,12 +10,27 @@ export const CHAT_CHECK_MAX_ITEMS = 3;
 export const HELP = [
   "<b>AI news bot</b> — I check your sources every 3 hours and send new posts with a short summary.",
   "",
-  "/add &lt;url&gt; [name] — follow a site or RSS feed",
+  "/add &lt;link&gt; [name] — follow a site or RSS feed (https:// optional)",
   "/list — show your sources",
   "/remove &lt;number&gt; — stop following a source (number from /list)",
   "/check — check all sources now",
   "/help — this message",
 ].join("\n");
+
+/** Turns what the user typed into a web address, adding https:// when it's missing. */
+export function toWebUrl(input: string | undefined): string | undefined {
+  if (!input) return undefined;
+  const raw = /^[a-z][a-z0-9+.-]*:\/\//i.test(input) ? input : `https://${input}`;
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== "https:" && u.protocol !== "http:") return undefined;
+    if (!u.hostname.includes(".") || u.hostname.startsWith(".") || u.hostname.endsWith(".")) return undefined;
+    // Keep what they typed (no added trailing slash), except for a bare domain.
+    return raw.replace(/^(https?:\/\/[^/?#]+)$/i, "$1/");
+  } catch {
+    return undefined;
+  }
+}
 
 const same = (a: string, b: string) => normaliseUrl(a, a) === normaliseUrl(b, b);
 
@@ -34,8 +49,8 @@ export async function handleCommand(env: Env, text: string): Promise<string> {
     }
 
     case "/add": {
-      const url = args[0];
-      if (!url || !/^https?:\/\/[^\s/]+\.[^\s]+/i.test(url)) return "Please send a full link starting with http:// or https://, e.g.\n/add https://www.anthropic.com/news";
+      const url = toWebUrl(args[0]);
+      if (!url) return "Please send a web link, e.g.\n/add anthropic.com/news\n/add https://huggingface.co/blog";
       const sources = await ensureSeeded(env);
       const dup = sources.find((s) => same(s.url, url) || (s.feedUrl && same(s.feedUrl, url)));
       if (dup) return `You already follow that as <b>${escapeHtml(dup.name)}</b>.`;
