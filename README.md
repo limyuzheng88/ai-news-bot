@@ -69,7 +69,7 @@ In **Settings → Branches → Add rule** for `main`, turn on **Require a pull r
 
 | Command | What it does |
 |---|---|
-| `/add <url> [name]` | Follows a site. Paste the normal page address (e.g. `https://huggingface.co/blog`). The bot uses the site's RSS feed if it has one, and otherwise scans the page for new article links. It sends the latest post as a sample. |
+| `/add <link> [name]` | Follows a site. Paste the normal page address, with or without `https://` (e.g. `huggingface.co/blog`). The bot uses the site's RSS feed if it has one, and otherwise scans the page for new article links. It sends the latest post as a sample. |
 | `/list` | Shows your numbered sources. |
 | `/remove <n>` | Stops following source number *n* from `/list`. |
 | `/check` | Checks every source now and sends up to 3 new posts (any others come with the next hourly run). Tells you about any site it couldn't reach. |

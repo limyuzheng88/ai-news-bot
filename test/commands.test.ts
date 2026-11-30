@@ -122,3 +122,46 @@ describe("commands — review fixes", () => {
     expect(sent[0].text).toContain("bad &lt;thing&gt; &amp; co");
   });
 });
+
+describe("/add without https://", () => {
+  const stubSite = (sent: string[] = []) =>
+    vi.stubGlobal("fetch", mockFetch({
+      "https://ex.com/blog/p1": () => new Response("<title>P1</title>"),
+      "https://ex.com/blog": () => new Response(`<title>Ex</title><a href="/blog/p1">P1</a>`, { headers: { "content-type": "text/html" } }),
+      "https://www.ex.com/news": () => new Response(`<title>Ex News</title>`, { headers: { "content-type": "text/html" } }),
+      "https://generativelanguage.googleapis.com/": () => new Response("{}"),
+      "https://api.telegram.org/": async (r) => { sent.push(((await r.json()) as any).text); return new Response("{}"); },
+    }).fn);
+
+  it("adds https:// to a bare address", async () => {
+    const env = await seededEnv();
+    stubSite();
+    const out = await handleCommand(env, "/add ex.com/blog");
+    expect(out).toContain("Added");
+    expect((await getSources(env))[0].url).toBe("https://ex.com/blog");
+  });
+  it("accepts a www. address with a custom name", async () => {
+    const env = await seededEnv();
+    stubSite();
+    await handleCommand(env, "/add www.ex.com/news Ex News Desk");
+    expect((await getSources(env))[0]).toMatchObject({ url: "https://www.ex.com/news", name: "Ex News Desk" });
+  });
+  it("still accepts full http(s) links unchanged", async () => {
+    const env = await seededEnv();
+    stubSite();
+    await handleCommand(env, "/add https://ex.com/blog");
+    expect((await getSources(env))[0].url).toBe("https://ex.com/blog");
+  });
+  it("spots a duplicate typed without https://", async () => {
+    const env = await seededEnv();
+    await saveSources(env, [s("a", "A", "https://a.com/news")]);
+    expect(await handleCommand(env, "/add a.com/news")).toMatch(/already/i);
+  });
+  it("rejects things that are not web addresses", async () => {
+    const env = await seededEnv();
+    for (const bad of ["/add hello", "/add ftp://ex.com/x", "/add localhost/news"]) {
+      expect(await handleCommand(env, bad)).toMatch(/link/i);
+    }
+    expect(await getSources(env)).toEqual([]);
+  });
+});
