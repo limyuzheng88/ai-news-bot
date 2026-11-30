@@ -56,7 +56,7 @@ Email delivery, weekly digest mode, multiple users, web dashboard.
 - **Seed:** on first run with empty `sources`, add OpenAI News, Anthropic News, The Batch.
 
 ## CI/CD
-- GitHub Actions `ci.yml`: on push & PR → `npm ci`, `npm run typecheck`, `npm test` (Vitest, pure-function unit tests + handler tests with mocked fetch/KV).
+- GitHub Actions `ci.yml`: on pull request (and reused by deploy) → `npm ci`, `npm run typecheck`, `npm test` (Vitest, pure-function unit tests + handler tests with mocked fetch/KV).
 - `deploy.yml`: on push to `main` after tests pass → `wrangler deploy` via `cloudflare/wrangler-action`,
   using repo secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
 - Branch protection on `main` recommended (require CI) — owner configures.
