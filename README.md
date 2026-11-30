@@ -5,7 +5,7 @@ A personal Telegram bot that watches AI news sites (OpenAI, Anthropic, The Batch
 - Runs free on **Cloudflare Workers**. Every hour it checks one of your sources in turn, so with 3 sources each one is checked every 3 hours.
 - Summaries come from **Google Gemini Flash** on its free tier.
 - Manage sources from Telegram with `/add`, `/list`, `/remove`, `/check` and `/help`.
-- **CI/CD on GitHub Actions:** every push and pull request is type-checked and tested, and every merge to `main` deploys automatically.
+- **CI/CD on GitHub Actions:** every pull request is type-checked and tested, and every merge to `main` is tested again and deployed automatically.
 
 ```
 Telegram ──webhook──▶ Cloudflare Worker ──▶ KV (sources + already-sent posts)

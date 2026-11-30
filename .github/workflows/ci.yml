@@ -1,9 +1,9 @@
 name: CI
 
+# Runs on pull requests (tests the branch merged into main) and is reused by
+# the Deploy workflow, which re-tests main before every deploy.
 on:
   pull_request:
-  push:
-    branches-ignore: [main] # main is tested by the Deploy workflow
   workflow_call:
 
 permissions:
