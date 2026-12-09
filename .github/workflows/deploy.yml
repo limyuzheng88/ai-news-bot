@@ -59,11 +59,11 @@ jobs:
         run: |
           if [ -z "$WORKER_URL" ]; then echo "::warning::WORKER_URL variable not set; skipping webhook registration (see README)"; exit 0; fi
           api="https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}"
-          curl -fsS "$api/setWebhook" \
+          curl -fsS --retry 4 --retry-all-errors --retry-delay 5 "$api/setWebhook" \
             --form-string "url=${WORKER_URL}" \
             --form-string "secret_token=${TELEGRAM_WEBHOOK_SECRET}" \
             --form-string 'allowed_updates=["message"]' > /dev/null
-          curl -fsS "$api/setMyCommands" -H 'content-type: application/json' -d '{"commands":[
+          curl -fsS --retry 4 --retry-all-errors --retry-delay 5 "$api/setMyCommands" -H 'content-type: application/json' -d '{"commands":[
             {"command":"list","description":"Show your sources"},
             {"command":"add","description":"Follow a site: /add <url> [name]"},
             {"command":"remove","description":"Stop following: /remove <number>"},
