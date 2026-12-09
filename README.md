@@ -91,7 +91,7 @@ git commit -am "..." && git push -u origin my-change
 ```
 Open a pull request. **CI** runs the type check, the tests and a test build. Merge it, and **Deploy** puts it live. Dependabot opens weekly pull requests to keep dependencies and Actions up to date.
 
-To change the AI model, edit `GEMINI_MODEL` in `wrangler.toml`. `gemini-flash-latest` always points to Google's newest Flash model. To change how often the bot checks, edit `crons` in `wrangler.toml` (cron times are in UTC). Each run checks one source, so with more sources each one is checked less often: 6 sources means each is checked every 6 hours.
+To change the AI model, edit `GEMINI_MODEL` (main model) and `GEMINI_FALLBACK_MODELS` (comma-separated backups) in `wrangler.toml`. If Gemini is busy (503) or rate-limited (429), the bot waits and retries once, then tries the next model. If all of them fail, it still sends the title and link. To change how often the bot checks, edit `crons` in `wrangler.toml` (cron times are in UTC). Each run checks one source, so with more sources each one is checked less often: 6 sources means each is checked every 6 hours.
 
 ## Project layout
 
@@ -114,7 +114,7 @@ docs/design.md    design decisions
   - Check that the Deploy run passed.
   - Open `https://api.telegram.org/bot<TOKEN>/getWebhookInfo` and check that `url` is your `WORKER_URL` and `last_error_message` is empty.
   - Check that `ALLOWED_CHAT_ID` matches your chat.
-- **Posts arrive without a summary.** Gemini failed, often because a free-tier limit was hit. You still get the title and link. Check your usage in AI Studio.
+- **Posts arrive without a summary.** Every model failed. Check **Usage** in Google AI Studio: 503 errors mean Google's servers were overloaded (try a different `GEMINI_MODEL`), 429 means a free-tier limit was hit. You still get the title and link.
 - **A site never sends anything.** Run `/check` to see whether it reported an error. Some sites block automated visitors or load their article list with JavaScript, which the page scan can't see. Try the site's RSS feed address instead.
 - **Logs:** Cloudflare dashboard → Workers & Pages → `ai-news-bot` → **Logs**.
 

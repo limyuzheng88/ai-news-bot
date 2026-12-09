@@ -5,6 +5,8 @@ export interface Env {
   GEMINI_API_KEY: string;
   ALLOWED_CHAT_ID: string;
   GEMINI_MODEL: string;
+  /** Optional comma-separated backup models, tried in order when GEMINI_MODEL fails. */
+  GEMINI_FALLBACK_MODELS?: string;
 }
 
 export interface Source {
