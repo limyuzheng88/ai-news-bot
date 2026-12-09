@@ -13,7 +13,9 @@ binding = "STATE"
 id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
 
 [vars]
-GEMINI_MODEL = "gemini-flash-latest"
+# Main model, then backups (comma-separated) tried in order if it is busy or unavailable.
+GEMINI_MODEL = "gemini-3.5-flash-lite"
+GEMINI_FALLBACK_MODELS = "gemini-flash-latest"
 
 # Secrets are uploaded by the Deploy workflow from GitHub secrets (see README); never commit them:
 # TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET, GEMINI_API_KEY, ALLOWED_CHAT_ID

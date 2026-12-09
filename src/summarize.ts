@@ -25,33 +25,69 @@ export function parseSummary(text: string): Summary | null {
   return null;
 }
 
-/** Returns null on any failure so callers can still send title + link. */
-export async function summarize(env: Env, item: Item, articleText: string): Promise<Summary | null> {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${env.GEMINI_MODEL}:generateContent`;
+/** Gemini answers with these when it is busy or briefly unavailable: worth one more try. */
+const RETRYABLE = new Set([429, 500, 502, 503, 504]);
+const ATTEMPTS_PER_MODEL = 2;
+const RETRY_DELAY_MS = 2_000;
+const CALL_TIMEOUT_MS = 20_000;
+
+const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+export function modelsToTry(env: Env): string[] {
+  const all = [env.GEMINI_MODEL, ...(env.GEMINI_FALLBACK_MODELS ?? "").split(",")].map((m) => m.trim()).filter(Boolean);
+  return [...new Set(all)];
+}
+
+type Attempt = { summary: Summary | null; retry: boolean };
+
+async function callModel(env: Env, model: string, prompt: string): Promise<Attempt> {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   try {
     const res = await fetch(url, {
       method: "POST",
       headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
       body: JSON.stringify({
-        contents: [
-          {
-            role: "user",
-            parts: [{ text: `${PROMPT}\n\nTitle: ${item.title}\nURL: ${item.url}\n\nArticle:\n${articleText.slice(0, MAX_ARTICLE_CHARS)}` }],
-          },
-        ],
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
         generationConfig: { responseMimeType: "application/json" },
       }),
-      signal: AbortSignal.timeout(25_000),
+      signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
     });
     if (!res.ok) {
-      console.warn("gemini error", res.status, (await res.text()).slice(0, 300));
-      return null;
+      console.warn("gemini error", model, res.status, (await res.text()).slice(0, 300));
+      return { summary: null, retry: RETRYABLE.has(res.status) };
     }
     const data: any = await res.json();
-    const text: string = (data?.candidates?.[0]?.content?.parts ?? []).map((p: any) => p?.text ?? "").join("");
-    return parseSummary(text);
+    const text: string = (data?.candidates?.[0]?.content?.parts ?? [])
+      .filter((p: any) => !p?.thought) // skip the model's internal reasoning, keep the answer
+      .map((p: any) => p?.text ?? "")
+      .join("");
+    const summary = parseSummary(text);
+    if (!summary) console.warn("gemini unparseable reply", model, text.slice(0, 200));
+    return { summary, retry: false };
   } catch (e) {
-    console.warn("gemini failed", String(e));
-    return null;
+    console.warn("gemini failed", model, String(e)); // network error or timeout
+    return { summary: null, retry: true };
   }
+}
+
+/**
+ * Tries each model in turn (GEMINI_MODEL, then GEMINI_FALLBACK_MODELS), retrying a model once
+ * when Gemini reports it is busy. Returns null if all fail, so callers still send title + link.
+ */
+export async function summarize(
+  env: Env,
+  item: Item,
+  articleText: string,
+  sleep: (ms: number) => Promise<void> = defaultSleep,
+): Promise<Summary | null> {
+  const prompt = `${PROMPT}\n\nTitle: ${item.title}\nURL: ${item.url}\n\nArticle:\n${articleText.slice(0, MAX_ARTICLE_CHARS)}`;
+  for (const model of modelsToTry(env)) {
+    for (let attempt = 1; attempt <= ATTEMPTS_PER_MODEL; attempt++) {
+      const r = await callModel(env, model, prompt);
+      if (r.summary) return r.summary;
+      if (!r.retry) break; // e.g. model not found, or an unusable reply: move to the next model
+      if (attempt < ATTEMPTS_PER_MODEL) await sleep(RETRY_DELAY_MS);
+    }
+  }
+  return null;
 }

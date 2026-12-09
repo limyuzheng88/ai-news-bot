@@ -11,7 +11,7 @@ export const MAX_ITEMS_PER_RUN = 8;
 export const FLOOD_THRESHOLD = 15;
 /** Cloudflare free plan allows 50 outbound requests per run; keep headroom. */
 const SUBREQUEST_BUDGET = 45;
-const REQUESTS_PER_ITEM = 3; // article + Gemini + Telegram
+const REQUESTS_PER_ITEM = 6; // article + up to 4 Gemini calls (2 models x 2 tries) + Telegram
 const SEEDED_KEY = "seeded";
 const CURSOR_KEY = "cursor";
 
