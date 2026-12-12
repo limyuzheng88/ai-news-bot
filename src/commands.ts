@@ -3,7 +3,7 @@ import { normaliseUrl } from "./parse";
 import { resolveSource } from "./sources";
 import { deleteSeen, getSources, saveSources } from "./store";
 import { escapeHtml } from "./telegram";
-import type { Env } from "./types";
+import type { Env, Source } from "./types";
 
 export const CHAT_CHECK_MAX_ITEMS = 3;
 
@@ -32,6 +32,9 @@ export function toWebUrl(input: string | undefined): string | undefined {
   }
 }
 
+const listSources = (sources: Source[]) =>
+  sources.map((s, i) => `${i + 1}. <b>${escapeHtml(s.name)}</b> (${s.kind === "feed" ? "RSS" : "page"})\n   ${escapeHtml(s.url)}`).join("\n");
+
 const same = (a: string, b: string) => normaliseUrl(a, a) === normaliseUrl(b, b);
 
 export async function handleCommand(env: Env, text: string): Promise<string> {
@@ -42,10 +45,7 @@ export async function handleCommand(env: Env, text: string): Promise<string> {
     case "/list": {
       const sources = await ensureSeeded(env);
       if (!sources.length) return "You have no sources yet. Add one with /add &lt;url&gt;";
-      return [
-        "<b>Your sources</b>",
-        ...sources.map((s, i) => `${i + 1}. <b>${escapeHtml(s.name)}</b> (${s.kind === "feed" ? "RSS" : "page"})\n   ${escapeHtml(s.url)}`),
-      ].join("\n");
+      return ["<b>Your sources</b>", listSources(sources)].join("\n");
     }
 
     case "/add": {
@@ -91,4 +91,53 @@ export async function handleCommand(env: Env, text: string): Promise<string> {
     default:
       return HELP;
   }
+}
+
+export interface Reply {
+  html: string;
+  /** When set, the bot waits for the next message as this command's input; the text is the input box hint. */
+  awaitInput?: string;
+}
+
+/** Commands that need something typed after them. Sent alone (e.g. tapped from the menu), the bot asks for it. */
+const PENDING_KEY = "pending";
+const PENDING_TTL_SECONDS = 600;
+
+const splitCommand = (text: string) => {
+  const [raw, ...args] = text.trim().split(/\s+/);
+  return { cmd: raw.toLowerCase().replace(/@\S+$/, ""), args };
+};
+
+/** Entry point for every message: handles commands, and replies to a question the bot asked. */
+export async function handleMessage(env: Env, text: string): Promise<Reply> {
+  const trimmed = text.trim();
+  const pending = await env.STATE.get(PENDING_KEY);
+  if (pending) await env.STATE.delete(PENDING_KEY);
+
+  if (trimmed.startsWith("/")) {
+    const { cmd, args } = splitCommand(trimmed);
+    if (cmd === "/add" && !args.length) {
+      await env.STATE.put(PENDING_KEY, "/add", { expirationTtl: PENDING_TTL_SECONDS });
+      return {
+        html: "Send me the link to follow, e.g. <code>anthropic.com/news</code>\nYou can add a name after it, e.g. <code>huggingface.co/blog HF Blog</code>\n\nOr send <i>cancel</i>.",
+        awaitInput: "Link, e.g. anthropic.com/news",
+      };
+    }
+    if (cmd === "/remove" && !args.length) {
+      const sources = await ensureSeeded(env);
+      if (!sources.length) return { html: "You have no sources to remove." };
+      await env.STATE.put(PENDING_KEY, "/remove", { expirationTtl: PENDING_TTL_SECONDS });
+      return {
+        html: ["<b>Which source should I remove?</b>", listSources(sources), "", "Send its number, or <i>cancel</i>."].join("\n"),
+        awaitInput: "Number, e.g. 2",
+      };
+    }
+    return { html: await handleCommand(env, trimmed) };
+  }
+
+  if (pending) {
+    if (/^cancel$/i.test(trimmed)) return { html: "Cancelled." };
+    return { html: await handleCommand(env, `${pending} ${trimmed}`) };
+  }
+  return { html: HELP };
 }

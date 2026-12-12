@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { handleCommand } from "../src/commands";
+import { handleCommand, handleMessage } from "../src/commands";
 import worker from "../src/index";
 import { getSources, saveSources, getSeen, saveSeen } from "../src/store";
 import { makeEnv, mockFetch } from "./helpers";
@@ -163,5 +163,82 @@ describe("/add without https://", () => {
       expect(await handleCommand(env, bad)).toMatch(/link/i);
     }
     expect(await getSources(env)).toEqual([]);
+  });
+});
+
+describe("menu commands that need input (/add, /remove with nothing after them)", () => {
+  it("/add alone asks for the link and waits; the next message is used as the link", async () => {
+    const env = await seededEnv();
+    vi.stubGlobal("fetch", mockFetch({
+      "https://ex.com/blog/p1": () => new Response("<title>P1</title>"),
+      "https://ex.com/blog": () => new Response(`<title>Ex</title><a href="/blog/p1">P1</a>`, { headers: { "content-type": "text/html" } }),
+      "https://generativelanguage.googleapis.com/": () => new Response("{}"),
+      "https://api.telegram.org/": () => new Response("{}"),
+    }).fn);
+    const ask = await handleMessage(env, "/add");
+    expect(ask.html).toMatch(/link/i);
+    expect(ask.awaitInput).toBeTruthy();
+    expect(await getSources(env)).toEqual([]);
+    const done = await handleMessage(env, "ex.com/blog My Blog");
+    expect(done.html).toContain("Added");
+    expect((await getSources(env))[0]).toMatchObject({ url: "https://ex.com/blog", name: "My Blog" });
+    // the wait is over: a further plain message just shows help
+    expect((await handleMessage(env, "ex.com/other")).html).toContain("/add");
+  });
+
+  it("/remove alone lists the sources and asks for a number; the next message picks one", async () => {
+    const env = await seededEnv();
+    await saveSources(env, [s("a", "Alpha", "https://a.com"), s("b", "Beta", "https://b.com")]);
+    const ask = await handleMessage(env, "/remove");
+    expect(ask.html).toContain("1. <b>Alpha</b>");
+    expect(ask.html).toMatch(/number/i);
+    expect(ask.awaitInput).toBeTruthy();
+    expect((await handleMessage(env, "2")).html).toContain("Removed <b>Beta</b>");
+    expect((await getSources(env)).map((x) => x.id)).toEqual(["a"]);
+  });
+
+  it("/remove alone with no sources doesn't wait for input", async () => {
+    const env = await seededEnv();
+    const r = await handleMessage(env, "/remove");
+    expect(r.awaitInput).toBeUndefined();
+    expect(r.html).toMatch(/no sources/i);
+  });
+
+  it("'cancel' stops waiting without doing anything", async () => {
+    const env = await seededEnv();
+    await saveSources(env, [s("a", "Alpha", "https://a.com")]);
+    await handleMessage(env, "/remove");
+    expect((await handleMessage(env, "cancel")).html).toMatch(/cancel/i);
+    expect((await handleMessage(env, "1")).html).toContain("/add"); // no longer waiting
+    expect((await getSources(env)).length).toBe(1);
+  });
+
+  it("sending a different command stops waiting", async () => {
+    const env = await seededEnv();
+    await saveSources(env, [s("a", "Alpha", "https://a.com")]);
+    await handleMessage(env, "/remove");
+    await handleMessage(env, "/list");
+    expect((await handleMessage(env, "1")).html).toContain("/add");
+    expect((await getSources(env)).length).toBe(1);
+  });
+
+  it("/add with the link included still works in one go", async () => {
+    const env = await seededEnv();
+    await saveSources(env, [s("a", "A", "https://a.com/news")]);
+    const r = await handleMessage(env, "/add a.com/news");
+    expect(r.html).toMatch(/already/i);
+    expect(r.awaitInput).toBeUndefined();
+  });
+
+  it("the webhook sends the question as a reply prompt with a hint", async () => {
+    const sent: any[] = [];
+    vi.stubGlobal("fetch", mockFetch({ "https://api.telegram.org/": async (r) => { sent.push(await r.json()); return new Response("{}"); } }).fn);
+    const pending: Promise<unknown>[] = [];
+    const ctx = { waitUntil: (p: Promise<unknown>) => { pending.push(p); }, passThroughOnException() {} } as unknown as ExecutionContext;
+    const req = new Request("https://w.dev/", { method: "POST", body: JSON.stringify({ message: { chat: { id: 42 }, text: "/add" } }), headers: { "x-telegram-bot-api-secret-token": "hook-secret" } });
+    await worker.fetch(req, await seededEnv(), ctx);
+    await Promise.all(pending);
+    expect(sent[0].reply_markup).toMatchObject({ force_reply: true });
+    expect(sent[0].reply_markup.input_field_placeholder.length).toBeLessThanOrEqual(64);
   });
 });

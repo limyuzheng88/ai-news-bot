@@ -21,12 +21,12 @@ export function formatPost(source: Source, item: Item, sum: Summary | null): str
 export type SendStatus = "sent" | "rejected" | "failed";
 
 /** "rejected" = Telegram refused this message for good (4xx other than rate limiting); "failed" = try again later. */
-export async function sendMessageStatus(env: Env, chatId: string, html: string): Promise<SendStatus> {
+export async function sendMessageStatus(env: Env, chatId: string, html: string, extra: Record<string, unknown> = {}): Promise<SendStatus> {
   try {
     const res = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ chat_id: chatId, text: html, parse_mode: "HTML" }),
+      body: JSON.stringify({ chat_id: chatId, text: html, parse_mode: "HTML", ...extra }),
       signal: AbortSignal.timeout(10_000),
     });
     if (res.ok) return "sent";
@@ -38,6 +38,6 @@ export async function sendMessageStatus(env: Env, chatId: string, html: string):
   }
 }
 
-export async function sendMessage(env: Env, chatId: string, html: string): Promise<boolean> {
-  return (await sendMessageStatus(env, chatId, html)) === "sent";
+export async function sendMessage(env: Env, chatId: string, html: string, extra: Record<string, unknown> = {}): Promise<boolean> {
+  return (await sendMessageStatus(env, chatId, html, extra)) === "sent";
 }
