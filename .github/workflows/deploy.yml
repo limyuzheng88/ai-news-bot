@@ -65,8 +65,8 @@ jobs:
             --form-string 'allowed_updates=["message"]' > /dev/null
           curl -fsS --retry 4 --retry-all-errors --retry-delay 5 "$api/setMyCommands" -H 'content-type: application/json' -d '{"commands":[
             {"command":"list","description":"Show your sources"},
-            {"command":"add","description":"Follow a site: /add <url> [name]"},
-            {"command":"remove","description":"Stop following: /remove <number>"},
+            {"command":"add","description":"Follow a new site (I\u0027ll ask for the link)"},
+            {"command":"remove","description":"Stop following a site (I\u0027ll ask which)"},
             {"command":"check","description":"Check all sources now"},
             {"command":"help","description":"How to use this bot"}]}' > /dev/null
           echo "Webhook and command menu registered."

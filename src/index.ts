@@ -1,5 +1,5 @@
 import { runCheck } from "./check";
-import { handleCommand } from "./commands";
+import { handleMessage, type Reply } from "./commands";
 import { escapeHtml, sendMessage } from "./telegram";
 import type { Env } from "./types";
 
@@ -21,9 +21,17 @@ export default {
     // Only the owner may use the bot; everyone else is silently ignored.
     if (String(chatId) !== String(env.ALLOWED_CHAT_ID) || typeof text !== "string") return new Response("ok");
 
-    const reply = handleCommand(env, text)
-      .catch((e) => `Something went wrong: ${escapeHtml(String(e))}`)
-      .then((html) => sendMessage(env, String(chatId), html));
+    const reply = handleMessage(env, text)
+      .catch((e): Reply => ({ html: `Something went wrong: ${escapeHtml(String(e))}` }))
+      .then((r) =>
+        sendMessage(
+          env,
+          String(chatId),
+          r.html,
+          // Opens the keyboard as a reply to the bot's question, with a hint in the input box.
+          r.awaitInput ? { reply_markup: { force_reply: true, input_field_placeholder: r.awaitInput.slice(0, 64) } } : {},
+        ),
+      );
     // Reply in the background so Telegram gets a fast 200 and doesn't retry.
     ctx.waitUntil(reply);
     return new Response("ok");
