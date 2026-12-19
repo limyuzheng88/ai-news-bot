@@ -18,5 +18,24 @@
     "wrangler": "^4.169.0"
   },
   "private": true,
-  "type": "module"
+  "type": "module",
+  "cloudflare": {
+    "bindings": {
+      "TELEGRAM_BOT_TOKEN": {
+        "description": "Your bot's token from **@BotFather** in Telegram: send `/newbot`, follow the steps, and copy the token it gives you (looks like `123456789:AAH...`)."
+      },
+      "GEMINI_API_KEY": {
+        "description": "Your free Gemini key: open [aistudio.google.com/apikey](https://aistudio.google.com/apikey), sign in with Google, click **Create API key** and copy it."
+      },
+      "STATE": {
+        "description": "Where the bot keeps your list of sources. Leave as is: it's created for you."
+      },
+      "GEMINI_MODEL": {
+        "description": "The AI model that writes summaries. Leave as is."
+      },
+      "GEMINI_FALLBACK_MODELS": {
+        "description": "Backup AI models if the main one is busy. Leave as is."
+      }
+    }
+  }
 }

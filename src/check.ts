@@ -3,6 +3,7 @@ import { fetchItems, get } from "./sources";
 import { getSeen, getSources, saveSeen, saveSources } from "./store";
 import { summarize, MAX_ARTICLE_CHARS } from "./summarize";
 import { formatPost, sendMessageStatus, type SendStatus } from "./telegram";
+import { getOwnerChatId } from "./owner";
 import type { Env, Item, Source } from "./types";
 
 export const MAX_ITEMS_PER_SOURCE = 3;
@@ -35,7 +36,7 @@ export async function ensureSeeded(env: Env): Promise<Source[]> {
   return DEFAULT_SOURCES;
 }
 
-async function deliver(env: Env, source: Source, item: Item): Promise<SendStatus> {
+async function deliver(env: Env, chatId: string, source: Source, item: Item): Promise<SendStatus> {
   let title = item.title;
   let text = "";
   try {
@@ -47,7 +48,7 @@ async function deliver(env: Env, source: Source, item: Item): Promise<SendStatus
   }
   const full = { ...item, title };
   const sum = text ? await summarize(env, full, text) : null;
-  return sendMessageStatus(env, env.ALLOWED_CHAT_ID, formatPost(source, full, sum));
+  return sendMessageStatus(env, chatId, formatPost(source, full, sum));
 }
 
 export interface CheckOptions {
@@ -60,6 +61,9 @@ export interface CheckOptions {
 }
 
 export async function runCheck(env: Env, opts: CheckOptions = {}): Promise<CheckResult> {
+  // A freshly deployed copy has nobody to send to until its owner taps the setup link.
+  const chatId = await getOwnerChatId(env);
+  if (!chatId) return { sent: 0, errors: [] };
   let sources = await ensureSeeded(env);
   if (opts.onlySourceId) sources = sources.filter((s) => s.id === opts.onlySourceId);
   if (opts.rotate && sources.length) {
@@ -102,7 +106,7 @@ export async function runCheck(env: Env, opts: CheckOptions = {}): Promise<Check
       for (const item of toSend) {
         if (budget <= 0) break;
         budget--;
-        const status = await deliver(env, source, item);
+        const status = await deliver(env, chatId, source, item);
         if (status === "sent") result.sent++;
         if (status !== "failed" && !seenSet.has(item.url)) {
           // Saved after every post, so a run that is cut short never sends it twice.

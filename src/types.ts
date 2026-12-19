@@ -1,9 +1,11 @@
 export interface Env {
   STATE: KVNamespace;
   TELEGRAM_BOT_TOKEN: string;
-  TELEGRAM_WEBHOOK_SECRET: string;
+  /** Optional: derived from the bot token when not set (see owner.ts). */
+  TELEGRAM_WEBHOOK_SECRET?: string;
   GEMINI_API_KEY: string;
-  ALLOWED_CHAT_ID: string;
+  /** Optional: otherwise the owner is whoever claims the bot from its setup page. */
+  ALLOWED_CHAT_ID?: string;
   GEMINI_MODEL: string;
   /** Optional comma-separated backup models, tried in order when GEMINI_MODEL fails. */
   GEMINI_FALLBACK_MODELS?: string;
