@@ -37,7 +37,8 @@ That's it: the bot replies "You're all set!" and starts sending you AI news with
 - **Only you can use your bot.** The first person to tap the button in step 4 becomes its owner, so don't share that page.
 - **If the page says your bot token or Gemini key is wrong,** it shows you how to fix it in Cloudflare.
 - **GitHub may email you about "Dependabot" update suggestions.** You can ignore them.
-- **Your copy doesn't update itself** when this project changes. Make a new copy if you want the latest version.
+- **Your copy keeps itself up to date.** Once a day it checks for a new version of this project. If there is one and its tests pass, it updates and Cloudflare redeploys your bot. Your sources and settings are kept.
+- **If updates stop arriving:** GitHub pauses daily jobs in repos with no activity for 60 days. Open your copy on GitHub → **Actions** → **Update from the original** → **Enable workflow** (or **Run workflow**).
 
 ---
 
@@ -109,6 +110,15 @@ The bot is designed not to flood you:
 - It sends at most 3 posts per check. Any extras arrive at the next check.
 - If a site suddenly shows lots of "new" links (usually because it was redesigned), the bot marks them seen instead of sending them.
 
+## Sending updates to your friends' copies
+
+Friends' copies update only from a **release**, not from every merge, so you decide when they get a new version:
+
+1. Merge your changes into `main` as usual and check your own bot is happy.
+2. On GitHub, open **Releases → Draft a new release**. Click **Choose a tag**, type a new version such as `v1.2`, and click **Publish release**.
+
+Within a day, each copy downloads that release, runs the tests and, if they pass, updates itself. It never overwrites a copy's `wrangler.toml` (its Worker name and storage ID), its GitHub workflows, or its data. Changes to `.github/` workflow files don't reach copies, because GitHub doesn't let automated jobs change workflow files.
+
 ## Changing the code (the CI/CD flow)
 
 ```bash
@@ -128,6 +138,7 @@ To change the AI model, edit `GEMINI_MODEL` (main model) and `GEMINI_FALLBACK_MO
 src/index.ts      webhook (commands) + cron entry point
 src/commands.ts   /add /list /remove /check /help
 src/owner.ts      self-setup page, owner claim link, derived webhook secret
+scripts/sync-from-original.mjs   updates a friend's copy to a new release (keeps its settings)
 src/check.ts      the scheduled check: new-post detection, limits, delivery
 src/sources.ts    fetching sites, feed discovery
 src/parse.ts      RSS/Atom parsing, page link extraction, HTML → text
