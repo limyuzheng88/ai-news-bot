@@ -16,28 +16,57 @@ Telegram ──webhook──▶ Cloudflare Worker ──▶ KV (sources + alread
 
 ---
 
-## One-time setup (about 20 minutes, all in the browser)
+## Get your own copy: no coding, about 10 minutes
+
+Your copy is completely yours: your own list of sources, running on your own free accounts, so it never uses anyone else's limits.
+
+**You'll need:** Telegram on your phone, a Google account, and free **GitHub** and **Cloudflare** accounts. You can create those two during step 3.
+
+1. **Create your bot.** In Telegram, open **@BotFather** and send `/newbot`. Pick any name, then a username ending in `bot` (e.g. `amy_ai_news_bot`). Copy the **token** it sends you; it looks like `123456789:AAH…`.
+2. **Get a free Gemini key.** Open [aistudio.google.com/apikey](https://aistudio.google.com/apikey), sign in with Google, click **Create API key**, and copy it.
+3. **Tap this button:**
+
+   [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/limyuzheng88/ai-news-bot)
+
+   Sign in to Cloudflare and GitHub when asked. Paste your bot token into **TELEGRAM_BOT_TOKEN** and your Gemini key into **GEMINI_API_KEY**, leave everything else as it is, and click **Create and deploy**.
+4. **Open your bot.** When it finishes (about a minute), click your bot's address: it ends in `.workers.dev`. On the page that opens, tap **Open in Telegram**, then **Start**.
+
+That's it: the bot replies "You're all set!" and starts sending you AI news with summaries. Use `/add` and `/remove` to make the list your own.
+
+**Good to know**
+- **Only you can use your bot.** The first person to tap the button in step 4 becomes its owner, so don't share that page.
+- **If the page says your bot token or Gemini key is wrong,** it shows you how to fix it in Cloudflare.
+- **GitHub may email you about "Dependabot" update suggestions.** You can ignore them.
+- **Your copy doesn't update itself** when this project changes. Make a new copy if you want the latest version.
+
+---
+
+## Setting it up the developer way (with GitHub Actions)
+
+This is how the original bot is deployed: GitHub Actions runs the tests and deploys on every merge to `main`. If you just want your own bot, use the button above instead.
+
+### One-time setup (about 20 minutes, all in the browser)
 
 You'll collect a few values and paste them into GitHub as **secrets**. Never commit them and never share them in chat.
 
-### 1. Create the Telegram bot
+#### 1. Create the Telegram bot
 1. In Telegram, open **@BotFather**, send `/newbot`, and follow the prompts.
 2. Copy the **bot token** (it looks like `123456:ABC-...`) and save it as **`TELEGRAM_BOT_TOKEN`**.
 3. Open your new bot and send it any message, such as `hi`.
 4. In a browser, open `https://api.telegram.org/bot<YOUR_TOKEN>/getUpdates`. Find `"chat":{"id":123456789` and save that number as **`ALLOWED_CHAT_ID`**. The bot will answer only this chat.
 5. Make up a random password of letters, digits, `_` and `-` (for example from your password manager) and save it as **`TELEGRAM_WEBHOOK_SECRET`**. Telegram sends it with every message, so the worker can reject fake requests.
 
-### 2. Get a Gemini API key (free)
+#### 2. Get a Gemini API key (free)
 Go to <https://aistudio.google.com>, choose **Get API key**, create one, and save it as **`GEMINI_API_KEY`**.
 
-### 3. Set up Cloudflare (free)
+#### 3. Set up Cloudflare (free)
 1. Sign up at <https://dash.cloudflare.com>.
 2. Open **Workers & Pages** once. Cloudflare asks you to choose a `*.workers.dev` subdomain. Your bot's address will be `https://ai-news-bot.<subdomain>.workers.dev`; save it as **`WORKER_URL`**.
 3. Copy your **Account ID** (shown on the Workers & Pages overview) and save it as **`CLOUDFLARE_ACCOUNT_ID`**.
 4. Go to **Storage & Databases → KV → Create namespace**, name it `ai-news-bot-state`, and save its **ID** as **`KV_NAMESPACE_ID`**.
 5. Go to **My Profile → API Tokens → Create Token** and pick the **Edit Cloudflare Workers** template. Set its account to yours, create it, and save it as **`CLOUDFLARE_API_TOKEN`**.
 
-### 4. Add everything to GitHub
+#### 4. Add everything to GitHub
 In the repo, go to **Settings → Secrets and variables → Actions**.
 
 | Type | Name |
@@ -51,16 +80,16 @@ In the repo, go to **Settings → Secrets and variables → Actions**.
 | Variable | `KV_NAMESPACE_ID` |
 | Variable | `WORKER_URL` |
 
-### 5. Deploy
+#### 5. Deploy
 Go to **Actions → Deploy → Run workflow**. Later deploys happen on their own whenever `main` changes. The workflow:
 1. Runs the tests.
 2. Deploys the worker and uploads your secrets to Cloudflare.
 3. Points Telegram at the worker and sets up the bot's command menu.
 
-### 6. Try it
+#### 6. Try it
 In Telegram, send `/help`, then `/check`. The bot starts with three sources (OpenAI News, Anthropic News, The Batch) and sends you the latest post from each as a sample. After that it checks one source per hour in turn, and you can send `/check` at any time.
 
-### 7. Protect `main` (recommended)
+#### 7. Protect `main` (recommended)
 In **Settings → Branches → Add rule** for `main`, turn on **Require a pull request before merging** and **Require status checks to pass**, then select **test**. Broken code can then never be deployed.
 
 ---
@@ -98,6 +127,7 @@ To change the AI model, edit `GEMINI_MODEL` (main model) and `GEMINI_FALLBACK_MO
 ```
 src/index.ts      webhook (commands) + cron entry point
 src/commands.ts   /add /list /remove /check /help
+src/owner.ts      self-setup page, owner claim link, derived webhook secret
 src/check.ts      the scheduled check: new-post detection, limits, delivery
 src/sources.ts    fetching sites, feed discovery
 src/parse.ts      RSS/Atom parsing, page link extraction, HTML → text

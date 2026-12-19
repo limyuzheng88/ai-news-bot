@@ -13,10 +13,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Copies made with the "Deploy to Cloudflare" button deploy through Cloudflare
+  # instead, so these jobs only run where the KV_NAMESPACE_ID variable is set.
   test:
+    if: vars.KV_NAMESPACE_ID != ''
     uses: ./.github/workflows/ci.yml
 
   deploy:
+    if: vars.KV_NAMESPACE_ID != ''
     needs: test
     runs-on: ubuntu-latest
     environment: production

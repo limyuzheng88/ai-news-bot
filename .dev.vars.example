@@ -1,0 +1,4 @@
+# Your Telegram bot's token, from @BotFather (looks like 123456789:AAH...)
+TELEGRAM_BOT_TOKEN=
+# Your free Gemini API key, from https://aistudio.google.com/apikey
+GEMINI_API_KEY=

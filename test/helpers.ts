@@ -19,7 +19,7 @@ export function memoryKV(): KVNamespace & { data: Map<string, string>; writes: n
   return kv as unknown as KVNamespace & { data: Map<string, string>; writes: number };
 }
 
-export function makeEnv(overrides: Partial<Env> = {}): Env {
+export function makeEnv(overrides: Partial<Record<keyof Env, unknown>> = {}): Env {
   return {
     STATE: memoryKV(),
     TELEGRAM_BOT_TOKEN: "tg-token",
@@ -27,7 +27,7 @@ export function makeEnv(overrides: Partial<Env> = {}): Env {
     GEMINI_API_KEY: "gem-key",
     ALLOWED_CHAT_ID: "42",
     GEMINI_MODEL: "gemini-flash-latest",
-    ...overrides,
+    ...(overrides as Partial<Env>),
   };
 }
 
