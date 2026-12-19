@@ -32,12 +32,16 @@ jobs:
           cache: npm
       - run: npm ci
 
-      - name: Insert KV namespace id
+      - name: Insert Worker name and KV namespace id
         env:
           KV_NAMESPACE_ID: ${{ vars.KV_NAMESPACE_ID }}
+          WORKER_NAME: ${{ vars.WORKER_NAME || 'ai-news-bot' }}
         run: |
           if [ -z "$KV_NAMESPACE_ID" ]; then echo "::error::Set the KV_NAMESPACE_ID repository variable (see README)"; exit 1; fi
           sed -i "s/REPLACE_WITH_YOUR_KV_NAMESPACE_ID/$KV_NAMESPACE_ID/" wrangler.toml
+          sed -i "s/^name = \".*\"$/name = \"$WORKER_NAME\"/" wrangler.toml
+          grep -q "^name = \"$WORKER_NAME\"$" wrangler.toml || { echo "::error::Couldn't set the Worker name"; exit 1; }
+          echo "Deploying Worker: $WORKER_NAME"
 
       - name: Deploy worker and secrets
         uses: cloudflare/wrangler-action@v3

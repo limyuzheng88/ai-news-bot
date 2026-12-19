@@ -28,7 +28,10 @@ Your copy is completely yours: your own list of sources, running on your own fre
 
    [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/limyuzheng88/ai-news-bot)
 
-   Sign in to Cloudflare and GitHub when asked. Paste your bot token into **TELEGRAM_BOT_TOKEN** and your Gemini key into **GEMINI_API_KEY**, leave everything else as it is, and click **Create and deploy**.
+   Sign in to Cloudflare and GitHub when asked. On the form:
+   - **Name your bot:** replace `my-news-bot` in the project name with something that describes it, such as `ai-news-bot` or `finance-news-bot`. Give the **KV namespace** the same name plus `-state`. Use lowercase letters, numbers and dashes. If you make more than one bot, each needs different names.
+   - **Paste your keys:** your bot token into **TELEGRAM_BOT_TOKEN** and your Gemini key into **GEMINI_API_KEY**.
+   - Leave everything else as it is (keep **Cloudflare Access** off), and click **Create and deploy**.
 4. **Open your bot.** When it finishes (about a minute), click your bot's address: it ends in `.workers.dev`. On the page that opens, tap **Open in Telegram**, then **Start**.
 
 That's it: the bot replies "You're all set!" and starts sending you AI news with summaries. Use `/add` and `/remove` to make the list your own.
@@ -79,6 +82,7 @@ In the repo, go to **Settings → Secrets and variables → Actions**.
 | Secret | `GEMINI_API_KEY` |
 | Secret | `ALLOWED_CHAT_ID` |
 | Variable | `KV_NAMESPACE_ID` |
+| Variable (optional) | `WORKER_NAME`: your Worker's name, if it isn't `ai-news-bot` |
 | Variable | `WORKER_URL` |
 
 #### 5. Deploy

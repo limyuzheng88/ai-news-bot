@@ -1,4 +1,7 @@
-name = "ai-news-bot"
+# Default name suggested on the "Deploy to Cloudflare" form. Pick your own there,
+# e.g. "finance-news-bot". The original bot's deploy (deploy.yml) uses the
+# WORKER_NAME variable instead (default "ai-news-bot"), so this line never renames it.
+name = "my-news-bot"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
 
