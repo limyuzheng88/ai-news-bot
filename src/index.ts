@@ -1,4 +1,4 @@
-import { runCheck } from "./check";
+import { intervalFromCron, runCheck } from "./check";
 import { handleMessage, type Reply } from "./commands";
 import { getOwnerChatId, setupPage, tryClaim, webhookSecret, WELCOME } from "./owner";
 import { escapeHtml, sendMessage } from "./telegram";
@@ -48,9 +48,9 @@ export default {
     return new Response("ok");
   },
 
-  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+  async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     ctx.waitUntil(
-      runCheck(env, { rotate: true, maxItems: 3 }).then((r) => {
+      runCheck(env, { rotate: true, maxItems: 3, at: event.scheduledTime, intervalMinutes: intervalFromCron(event.cron) }).then((r) => {
         if (r.errors.length) console.warn("check errors", r.errors);
         console.log(`check done: sent ${r.sent}`);
       }),

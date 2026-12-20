@@ -70,3 +70,4 @@ Exact link-filtering heuristics, message wording, test structure.
 - `/check` from chat delivers at most 3 posts. Telegram 4xx rejections are marked seen. Gemini, Telegram and site fetches have timeouts.
 - Page scan also accepts common article paths outside the listing path (e.g. OpenAI `/news` → `/index/<slug>`). A root listing only accepts article-style paths.
 - Starter sources are added on first use of `/list`, `/add` or any check.
+- 2026-12-20: Cron every 15 minutes, still one source per run. Whose turn it is comes from the run's scheduled time (no KV cursor write), and the interval is read from the cron expression.
