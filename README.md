@@ -2,7 +2,7 @@
 
 A personal Telegram bot that watches AI news sites (OpenAI, Anthropic, The Batch, or any others you add) and sends you each new post with a 3-sentence summary and one **key concept** explained in plain English.
 
-- Runs free on **Cloudflare Workers**. Every hour it checks one of your sources in turn, so with 3 sources each one is checked every 3 hours.
+- Runs free on **Cloudflare Workers**. Every 15 minutes it checks one of your sources in turn, so with 3 sources each one is checked every 45 minutes.
 - Summaries come from **Google Gemini Flash** on its free tier.
 - Manage sources from Telegram with `/add`, `/list`, `/remove`, `/check` and `/help`.
 - **CI/CD on GitHub Actions:** every pull request is type-checked and tested, and every merge to `main` is tested again and deployed automatically.
@@ -10,7 +10,7 @@ A personal Telegram bot that watches AI news sites (OpenAI, Anthropic, The Batch
 ```
 Telegram ──webhook──▶ Cloudflare Worker ──▶ KV (sources + already-sent posts)
                          ▲   │
-          cron hourly ──┘   ├──▶ source sites (RSS feed or page scan)
+     cron every 15 min ─┘   ├──▶ source sites (RSS feed or page scan)
                              └──▶ Gemini (summary) ──▶ Telegram message
 ```
 
@@ -106,7 +106,7 @@ In **Settings → Branches → Add rule** for `main`, turn on **Require a pull r
 | `/add <link> [name]` | Follows a site. Tap **/add** in the menu and the bot asks for the link, or type it in one go. Paste the normal page address, with or without `https://` (e.g. `huggingface.co/blog`). The bot uses the site's RSS feed if it has one, and otherwise scans the page for new article links. It sends the latest post as a sample. |
 | `/list` | Shows your numbered sources. |
 | `/remove <n>` | Stops following source number *n* from `/list`. Tap **/remove** in the menu and the bot shows the list and asks which number. Send `cancel` to back out. |
-| `/check` | Checks every source now and sends up to 3 new posts (any others come with the next hourly run). Tells you about any site it couldn't reach. |
+| `/check` | Checks every source now and sends up to 3 new posts (any others come with the next scheduled checks). Tells you about any site it couldn't reach. |
 | `/help` | Shows the commands. |
 
 The bot is designed not to flood you:
@@ -134,7 +134,7 @@ git commit -am "..." && git push -u origin my-change
 ```
 Open a pull request. **CI** runs the type check, the tests and a test build. Merge it, and **Deploy** puts it live. Dependabot opens weekly pull requests to keep dependencies and Actions up to date.
 
-To change the AI model, edit `GEMINI_MODEL` (main model) and `GEMINI_FALLBACK_MODELS` (comma-separated backups) in `wrangler.toml`. If Gemini is busy (503) or rate-limited (429), the bot waits and retries once, then tries the next model. If all of them fail, it still sends the title and link. To change how often the bot checks, edit `crons` in `wrangler.toml` (cron times are in UTC). Each run checks one source, so with more sources each one is checked less often: 6 sources means each is checked every 6 hours.
+To change the AI model, edit `GEMINI_MODEL` (main model) and `GEMINI_FALLBACK_MODELS` (comma-separated backups) in `wrangler.toml`. If Gemini is busy (503) or rate-limited (429), the bot waits and retries once, then tries the next model. If all of them fail, it still sends the title and link. To change how often the bot checks, edit `crons` in `wrangler.toml` (cron times are in UTC). Each run checks one source, so with more sources each one is checked less often: with the default of every 15 minutes, 6 sources means each is checked every 90 minutes. Checking more often doesn't use more Gemini quota, because summaries are only made for new posts.
 
 ## Project layout
 

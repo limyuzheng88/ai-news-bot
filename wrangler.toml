@@ -6,10 +6,11 @@ name = "your-topic-bot"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
 
-# Every hour, check ONE source (taking turns), so each run stays inside the free plan's CPU limit.
-# With 3 sources, each source is checked every 3 hours; with 6 sources, every 6 hours.
+# Every 15 minutes, check ONE source (taking turns), so each run stays inside the free plan's
+# CPU limit. With 3 sources, each is checked every 45 minutes; with 6 sources, every 90 minutes.
+# Checking more often doesn't use more Gemini quota: summaries are only made for new posts.
 [triggers]
-crons = ["0 * * * *"]
+crons = ["*/15 * * * *"]
 
 # Create with: npx wrangler kv namespace create STATE  — then paste the id below.
 [[kv_namespaces]]

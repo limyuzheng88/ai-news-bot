@@ -14,7 +14,6 @@ export const FLOOD_THRESHOLD = 15;
 const SUBREQUEST_BUDGET = 45;
 const REQUESTS_PER_ITEM = 6; // article + up to 4 Gemini calls (2 models x 2 tries) + Telegram
 const SEEDED_KEY = "seeded";
-const CURSOR_KEY = "cursor";
 
 export const DEFAULT_SOURCES: Source[] = [
   { id: "openai", name: "OpenAI News", url: "https://openai.com/news/", feedUrl: "https://openai.com/news/rss.xml", kind: "feed", addedAt: "2026-11-27T00:00:00Z" },
@@ -51,13 +50,33 @@ async function deliver(env: Env, chatId: string, source: Source, item: Item): Pr
   return sendMessageStatus(env, chatId, formatPost(source, full, sum));
 }
 
+// Minutes between runs, read from the schedule: every-N-minutes, hourly at a fixed
+// minute, or every-N-hours at a fixed minute. Anything else counts as 60.
+export function intervalFromCron(cron: string): number {
+  const parts = cron.trim().split(/\s+/);
+  if (parts.length !== 5 || parts.slice(2).some((p) => p !== "*")) return 60;
+  const [min, hour] = parts;
+  const everyMin = min.match(/^\*\/(\d+)$/);
+  if (everyMin && hour === "*") return Number(everyMin[1]);
+  if (/^\d+$/.test(min)) {
+    if (hour === "*") return 60;
+    const everyHour = hour.match(/^\*\/(\d+)$/);
+    if (everyHour) return Number(everyHour[1]) * 60;
+  }
+  return 60;
+}
+
 export interface CheckOptions {
   /** Check just this source (used right after /add). */
   onlySourceId?: string;
   /** Max posts to deliver in this run. */
   maxItems?: number;
-  /** Check one source per run, taking turns (used by the hourly cron to stay within the CPU limit). */
+  /** Check one source per run, taking turns (used by the scheduled runs to stay within the CPU limit). */
   rotate?: boolean;
+  /** With rotate: when this run was scheduled (ms). Whose turn it is comes from the clock. */
+  at?: number;
+  /** With rotate: minutes between scheduled runs (see intervalFromCron). */
+  intervalMinutes?: number;
 }
 
 export async function runCheck(env: Env, opts: CheckOptions = {}): Promise<CheckResult> {
@@ -67,9 +86,10 @@ export async function runCheck(env: Env, opts: CheckOptions = {}): Promise<Check
   let sources = await ensureSeeded(env);
   if (opts.onlySourceId) sources = sources.filter((s) => s.id === opts.onlySourceId);
   if (opts.rotate && sources.length) {
-    const cursor = Number(await env.STATE.get(CURSOR_KEY)) || 0;
-    sources = [sources[cursor % sources.length]];
-    await env.STATE.put(CURSOR_KEY, String((cursor + 1) % 1_000_000));
+    // Run number since 1970 at this interval: consecutive runs take consecutive turns,
+    // with nothing to store (saves a KV write every run).
+    const slot = Math.floor((opts.at ?? Date.now()) / ((opts.intervalMinutes ?? 15) * 60_000));
+    sources = [sources[slot % sources.length]];
   }
 
   const result: CheckResult = { sent: 0, errors: [] };

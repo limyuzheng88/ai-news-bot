@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { runCheck, DEFAULT_SOURCES } from "../src/check";
+import { runCheck, DEFAULT_SOURCES, intervalFromCron } from "../src/check";
 import { resolveSource } from "../src/sources";
 import { getSeen, getSources, saveSources, saveSeen } from "../src/store";
 import { makeEnv, mockFetch } from "./helpers";
@@ -191,19 +191,57 @@ describe("runCheck — review fixes", () => {
 });
 
 describe("runCheck — rotation (keeps each scheduled run inside the CPU budget)", () => {
-  it("with rotate, each run checks the next single source in turn", async () => {
-    const env = makeEnv();
-    const a: Source = { ...blog, id: "a", name: "A", url: "https://a.ex/posts" };
-    const b: Source = { ...blog, id: "b", name: "B", url: "https://b.ex/posts" };
-    await saveSources(env, [a, b]);
-    const m = mockFetch({ "https://a.ex/posts": () => new Response(""), "https://b.ex/posts": () => new Response("") });
+  const a: Source = { ...blog, id: "a", name: "A", url: "https://a.ex/posts" };
+  const b: Source = { ...blog, id: "b", name: "B", url: "https://b.ex/posts" };
+  const c: Source = { ...blog, id: "c", name: "C", url: "https://c.ex/posts" };
+  const MIN = 60_000;
+  const t0 = Date.UTC(2026, 11, 20, 0, 0); // a run on a 15-minute boundary
+
+  async function hostsChecked(env: ReturnType<typeof makeEnv>, runs: number[], intervalMinutes: number) {
+    const m = mockFetch({ "https://a.ex/posts": () => new Response(""), "https://b.ex/posts": () => new Response(""), "https://c.ex/posts": () => new Response("") });
     vi.stubGlobal("fetch", m.fn);
     const order: string[] = [];
-    for (let i = 0; i < 3; i++) {
+    for (const at of runs) {
       const before = m.calls.length;
-      await runCheck(env, { rotate: true });
+      await runCheck(env, { rotate: true, at, intervalMinutes });
       order.push(...m.calls.slice(before).map((r) => new URL(r.url).hostname));
     }
-    expect(order).toEqual(["a.ex", "b.ex", "a.ex"]);
+    return order;
+  }
+
+  it("every 15 minutes, each run checks the next single source in turn", async () => {
+    const env = makeEnv();
+    await saveSources(env, [a, b, c]);
+    const runs = [0, 15, 30, 45, 60].map((m) => t0 + m * MIN);
+    const order = await hostsChecked(env, runs, 15);
+    expect(order.length).toBe(5);
+    expect(new Set(order.slice(0, 3)).size).toBe(3); // all three sources within three runs
+    expect(order[3]).toBe(order[0]);
+    expect(order[4]).toBe(order[1]);
+  });
+
+  it("still takes turns correctly if the schedule is hourly", async () => {
+    const env = makeEnv();
+    await saveSources(env, [a, b, c]);
+    const order = await hostsChecked(env, [0, 60, 120].map((m) => t0 + m * MIN), 60);
+    expect(new Set(order).size).toBe(3);
+  });
+
+  it("works out the turn from the clock, without writing to storage", async () => {
+    const env = makeEnv();
+    await saveSources(env, [a, b]);
+    const kv = env.STATE as unknown as { writes: number };
+    const before = kv.writes;
+    await hostsChecked(env, [t0, t0 + 15 * MIN], 15);
+    expect(kv.writes).toBe(before);
+  });
+});
+
+describe("intervalFromCron", () => {
+  it("reads the check interval from the schedule", () => {
+    expect(intervalFromCron("*/15 * * * *")).toBe(15);
+    expect(intervalFromCron("0 * * * *")).toBe(60);
+    expect(intervalFromCron("5 */3 * * *")).toBe(180);
+    expect(intervalFromCron("weird")).toBe(60);
   });
 });
