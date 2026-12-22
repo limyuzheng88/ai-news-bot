@@ -8,7 +8,7 @@ import type { Env, Source } from "./types";
 export const CHAT_CHECK_MAX_ITEMS = 3;
 
 export const HELP = [
-  "<b>AI news bot</b> — I check your sources every 3 hours and send new posts with a short summary.",
+  "<b>News bot</b>: I check for new posts every 15 minutes, one source at a time, and send each with a short summary.",
   "",
   "/add &lt;link&gt; [name] — follow a site or RSS feed (https:// optional)",
   "/list — show your sources",
