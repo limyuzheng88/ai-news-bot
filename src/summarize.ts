@@ -2,11 +2,12 @@ import type { Env, Item, Summary } from "./types";
 
 export const MAX_ARTICLE_CHARS = 8000;
 
-const PROMPT = `You help a busy professional build general knowledge of AI.
+// Topic-neutral on purpose: the same bot code is used for feeds on any subject.
+const PROMPT = `You help a busy reader stay informed and learn something from each article they read.
 Read the article below and reply with JSON only, in this exact shape:
 {"summary": "...", "concept": "..."}
 - "summary": 3 short sentences in plain English: what was announced or argued, and why it matters.
-- "concept": pick ONE technical idea from the article and explain it for a non-specialist in 1-2 sentences, starting with the term itself (e.g. "Context window: ...").
+- "concept": pick ONE key term or idea from the article that a non-specialist may not know, and explain it in 1-2 sentences, starting with the term itself (e.g. "Context window: ..." or "Yield curve: ...").
 Do not invent facts that are not in the article.`;
 
 export function parseSummary(text: string): Summary | null {

@@ -34,7 +34,7 @@ Your copy is completely yours: your own list of sources, running on your own fre
    - Leave everything else as it is (keep **Cloudflare Access** off), and click **Create and deploy**.
 4. **Open your bot.** When it finishes (about a minute), click your bot's address: it ends in `.workers.dev`. On the page that opens, tap **Open in Telegram**, then **Start**.
 
-That's it: the bot replies "You're all set!" and starts sending you AI news with summaries. Use `/add` and `/remove` to make the list your own.
+That's it: the bot replies "You're all set!" and starts sending you new posts with summaries, checking every 15 minutes. It starts with three AI sources. For any other topic, `/remove` them and `/add` your own sites.
 
 **Good to know**
 - **Only you can use your bot.** The first person to tap the button in step 4 becomes its owner, so don't share that page.

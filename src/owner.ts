@@ -44,7 +44,9 @@ export async function tryClaim(env: Env, chatId: string, chatType: unknown, text
 export const WELCOME = [
   "✅ <b>You're all set!</b> This bot now works only for you.",
   "",
-  "It starts with 3 sources about AI (OpenAI, Anthropic and The Batch). New posts arrive automatically every few hours, each with a short summary.",
+  "I check for new posts every 15 minutes, one source at a time, and send each with a short summary and one key idea explained.",
+  "",
+  "You start with 3 AI sources (OpenAI, Anthropic and The Batch). If this bot is for another topic, /remove them and /add your own.",
   "",
   "• /list shows your sources",
   "• /add follows another site (I'll ask for the link)",
@@ -133,8 +135,8 @@ ${FIX_SETTING("TELEGRAM_BOT_TOKEN")}`,
     : "";
 
   return page(
-    "Your AI news bot is ready",
-    `<h1>🎉 Your AI news bot is ready</h1>
+    "Your news bot is ready",
+    `<h1>🎉 Your news bot is ready</h1>
 <p>One last step: tap the button, then tap <b>Start</b> in Telegram.</p>
 <a class="btn" href="${escape(link)}">Open @${escape(me.result.username)} in Telegram</a>
 <p class="note">The first person to tap this button becomes the bot's owner, and the bot ignores everyone else. So do it now, and don't share this page.</p>
