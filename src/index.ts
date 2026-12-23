@@ -51,7 +51,7 @@ export default {
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     ctx.waitUntil(
       runCheck(env, { rotate: true, maxItems: 3, at: event.scheduledTime, intervalMinutes: intervalFromCron(event.cron) }).then((r) => {
-        if (r.errors.length) console.warn("check errors", r.errors);
+        if (r.errors.length) console.error("check error: couldn't check source", r.errors);
         console.log(`check done: sent ${r.sent}`);
       }),
     );

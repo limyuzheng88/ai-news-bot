@@ -30,10 +30,10 @@ export async function sendMessageStatus(env: Env, chatId: string, html: string, 
       signal: AbortSignal.timeout(10_000),
     });
     if (res.ok) return "sent";
-    console.warn("telegram error", res.status, (await res.text()).slice(0, 300));
+    console.error("telegram error: message not delivered", res.status, (await res.text()).slice(0, 300));
     return res.status >= 400 && res.status < 500 && res.status !== 429 ? "rejected" : "failed";
   } catch (e) {
-    console.warn("telegram failed", String(e));
+    console.error("telegram error: message not delivered", String(e));
     return "failed";
   }
 }
