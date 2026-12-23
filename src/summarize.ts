@@ -90,5 +90,7 @@ export async function summarize(
       if (attempt < ATTEMPTS_PER_MODEL) await sleep(RETRY_DELAY_MS);
     }
   }
+  // Error level so Cloudflare Issues picks it up; single retries above stay warnings.
+  console.error("summary failed: every Gemini model failed", { models: modelsToTry(env), url: item.url });
   return null;
 }

@@ -23,6 +23,11 @@ id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
 [observability]
 enabled = true
 
+# Cloudflare Issues: groups repeated errors (failed summaries, undelivered messages,
+# unreachable sites) into issues on the Workers & Pages → Issues page.
+[observability.issues]
+enabled = true
+
 [vars]
 # Main model, then backups (comma-separated) tried in order if it is busy or unavailable.
 GEMINI_MODEL = "gemini-3.5-flash-lite"

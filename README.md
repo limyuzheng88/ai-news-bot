@@ -164,6 +164,7 @@ docs/design.md    design decisions
 - **Posts arrive without a summary.** Every model failed. Check **Usage** in Google AI Studio: 503 errors mean Google's servers were overloaded (try a different `GEMINI_MODEL`), 429 means a free-tier limit was hit. You still get the title and link.
 - **A site never sends anything.** Run `/check` to see whether it reported an error. Some sites block automated visitors or load their article list with JavaScript, which the page scan can't see. Try the site's RSS feed address instead.
 - **Logs:** Cloudflare dashboard → Workers & Pages → `ai-news-bot` → **Logs**.
+- **Issues:** Cloudflare dashboard → Workers & Pages → **Issues** groups repeated failures, such as summaries that failed on every model, messages Telegram didn't deliver, or a site that can't be reached, so you can spot a recurring problem at a glance.
 
 ## Limits on the free plans
 - Cloudflare Workers Free: 100,000 requests/day, 10 ms CPU per run, 50 outbound requests per run, and 1,000 KV writes/day. The bot is built to fit: one source per run, large pages trimmed before parsing, and progress saved after every post, so a run that hits a limit never sends duplicates. After your first deploy, check **Workers & Pages → ai-news-bot → Logs** for "Exceeded CPU" errors. If you see them often, the Workers Paid plan (US$5/month) removes the limit.
