@@ -1,6 +1,8 @@
-# AI News Bot
+# Telegram News Bot
 
-A personal Telegram bot that watches AI news sites (OpenAI, Anthropic, The Batch, or any others you add) and sends you each new post with a 3-sentence summary and one **key concept** explained in plain English.
+A personal Telegram bot that follows the news sites you choose, on any topic (AI, finance, health, sport…). It sends you each new post with a 3-sentence summary and one **key concept** explained in plain English.
+
+It comes with three AI sources (OpenAI, Anthropic and The Batch) to start with. Replace them with `/remove` and `/add` to follow anything else.
 
 - Runs free on **Cloudflare Workers**. Every 15 minutes it checks one of your sources in turn, so with 3 sources each one is checked every 45 minutes.
 - Summaries come from **Google Gemini Flash** on its free tier.
@@ -92,7 +94,7 @@ Go to **Actions → Deploy → Run workflow**. Later deploys happen on their own
 3. Points Telegram at the worker and sets up the bot's command menu.
 
 #### 6. Try it
-In Telegram, send `/help`, then `/check`. The bot starts with three sources (OpenAI News, Anthropic News, The Batch) and sends you the latest post from each as a sample. After that it checks one source per hour in turn, and you can send `/check` at any time.
+In Telegram, send `/help`, then `/check`. The bot starts with three sources (OpenAI News, Anthropic News, The Batch) and sends you the latest post from each as a sample. After that it checks one source every 15 minutes in turn, and you can send `/check` at any time.
 
 #### 7. Protect `main` (recommended)
 In **Settings → Branches → Add rule** for `main`, turn on **Require a pull request before merging** and **Require status checks to pass**, then select **test**. Broken code can then never be deployed.
