@@ -117,13 +117,29 @@ The bot is designed not to flood you:
 - It sends at most 3 posts per check. Any extras arrive at the next check.
 - If a site suddenly shows lots of "new" links (usually because it was redesigned), the bot marks them seen instead of sending them.
 
+## Your own topic bots (all from this repo)
+
+Your extra topic bots don't need repos of their own. They're listed in [`bots.json`](bots.json), and every merge to `main` deploys them right after the main bot, with the same code. Each has its own Telegram bot, Gemini key (so its own free limits) and storage; your chat ID and webhook password are shared.
+
+**To add a topic bot:**
+1. **Create the bot** in **@BotFather** (`/newbot`) and copy its token.
+2. **Create a Gemini key in a new project** at [aistudio.google.com/apikey](https://aistudio.google.com/apikey), so this bot gets its own free limits.
+3. **Add two GitHub secrets** (**Settings → Secrets and variables → Actions**), named with a short label for the topic, in capitals, for example `HEALTH`:
+   - `TELEGRAM_BOT_TOKEN_HEALTH`: the bot token
+   - `GEMINI_API_KEY_HEALTH`: the Gemini key
+4. **Add the bot to `bots.json`**, for example `{ "name": "health-news-bot", "secrets": "HEALTH" }`, and merge. (Or ask Claude to open the pull request.) `name` becomes the Worker's name and web address: lowercase letters, numbers and dashes.
+
+The deploy then creates its storage (a KV namespace named `<name>-state`), deploys it, and connects it to Telegram. Send it `/help` to check. A bot that already has storage can keep it: put its ID in `bots.json` as `"kvNamespaceId"`.
+
+**Limits:** Cloudflare's free plan allows 5 scheduled jobs per account, so up to 5 bots including the main one. If the deploy says it couldn't create the storage, edit your Cloudflare API token to add **Account → Workers KV Storage → Edit**.
+
 ## How updates reach everyone's bots
 
 There's nothing to publish: **merging into `main` is the release.**
 
 1. Merge a pull request. Its tests must pass first, as `main` is protected.
-2. The **Deploy** workflow tests again and deploys **your own bot first**.
-3. Every copy with automatic updates turned on (your other topic bots and your friends' bots) checks hourly for the newest version that **deployed successfully to your bot**. It downloads it, runs the tests again and, if they pass, updates itself. Cloudflare then redeploys that bot.
+2. The **Deploy** workflow tests again and deploys **your own bot first**, then your topic bots from `bots.json`.
+3. Every copy with automatic updates turned on (your friends' bots) checks hourly for the newest version that **deployed successfully to your bot**. It downloads it, runs the tests again and, if they pass, updates itself. Cloudflare then redeploys that bot.
 
 So a merge reaches every bot within about an hour, and a version that fails to deploy to your bot never reaches anyone. `/version` shows the same `main@<commit>` on your bot and on each up-to-date copy.
 

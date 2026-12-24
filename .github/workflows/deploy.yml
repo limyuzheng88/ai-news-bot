@@ -81,3 +81,129 @@ jobs:
             {"command":"version","description":"Which version this bot runs"},
             {"command":"help","description":"How to use this bot"}]}' > /dev/null
           echo "Webhook and command menu registered."
+
+  # Your other topic bots (bots.json), deployed from this repo with the same code as the
+  # main bot, each with its own Telegram bot, Gemini key and storage.
+  plan:
+    if: vars.KV_NAMESPACE_ID != ''
+    runs-on: ubuntu-latest
+    outputs:
+      bots: ${{ steps.read.outputs.bots }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: read
+        run: |
+          bots=$(jq -c . bots.json)
+          echo "Topic bots: $bots"
+          echo "bots=$bots" >> "$GITHUB_OUTPUT"
+
+  topic:
+    needs: [test, plan]
+    if: vars.KV_NAMESPACE_ID != '' && needs.plan.outputs.bots != '[]'
+    runs-on: ubuntu-latest
+    environment: production
+    strategy:
+      fail-fast: false # one bot's problem doesn't stop the others
+      matrix:
+        bot: ${{ fromJSON(needs.plan.outputs.bots) }}
+    name: deploy ${{ matrix.bot.name }}
+    env:
+      NAME: ${{ matrix.bot.name }}
+      SUFFIX: ${{ matrix.bot.secrets }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Check this bot's secrets are set
+        env:
+          BOT_TOKEN: ${{ secrets[format('TELEGRAM_BOT_TOKEN_{0}', matrix.bot.secrets)] }}
+          BOT_GEMINI: ${{ secrets[format('GEMINI_API_KEY_{0}', matrix.bot.secrets)] }}
+        run: |
+          missing=""
+          [ -n "$BOT_TOKEN" ] || missing="$missing TELEGRAM_BOT_TOKEN_$SUFFIX"
+          [ -n "$BOT_GEMINI" ] || missing="$missing GEMINI_API_KEY_$SUFFIX"
+          if [ -n "$missing" ]; then echo "::error::Add these GitHub secrets for $NAME:$missing (see README)"; exit 1; fi
+
+      - name: Find or create its storage (KV namespace)
+        id: kv
+        env:
+          KV_ID: ${{ matrix.bot.kvNamespaceId }}
+        run: |
+          if [ -z "$KV_ID" ]; then
+            api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/storage/kv/namespaces"
+            title="$NAME-state"
+            KV_ID=$(curl -fsS --retry 3 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api?per_page=100" \
+              | jq -r --arg t "$title" '[.result[] | select(.title == $t)][0].id // empty') || true
+            if [ -z "$KV_ID" ]; then
+              KV_ID=$(curl -fsS --retry 3 -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "content-type: application/json" \
+                --data "$(jq -cn --arg t "$title" '{title: $t}')" "$api" | jq -r '.result.id // empty') || true
+              [ -n "$KV_ID" ] && echo "Created KV namespace $title ($KV_ID)"
+            fi
+          fi
+          if [ -z "$KV_ID" ]; then
+            echo "::error::Couldn't find or create the KV namespace for $NAME. Give the Cloudflare API token 'Workers KV Storage: Edit', or create a namespace named $NAME-state and put its ID in bots.json."
+            exit 1
+          fi
+          echo "id=$KV_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Insert Worker name, KV namespace id and version
+        env:
+          KV_ID: ${{ steps.kv.outputs.id }}
+        run: |
+          sed -i "s/REPLACE_WITH_YOUR_KV_NAMESPACE_ID/$KV_ID/" wrangler.toml
+          sed -i "s/^name = \".*\"$/name = \"$NAME\"/" wrangler.toml
+          grep -q "^name = \"$NAME\"$" wrangler.toml || { echo "::error::Couldn't set the Worker name"; exit 1; }
+          grep -q "id = \"$KV_ID\"" wrangler.toml || { echo "::error::Couldn't set the KV namespace id"; exit 1; }
+          printf 'export const VERSION: string = "main@%s";\n' "${GITHUB_SHA::7}" > src/version.ts
+          echo "Deploying Worker: $NAME"
+
+      - name: Deploy worker and secrets
+        id: deploy
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          secrets: |
+            TELEGRAM_BOT_TOKEN
+            TELEGRAM_WEBHOOK_SECRET
+            GEMINI_API_KEY
+            ALLOWED_CHAT_ID
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets[format('TELEGRAM_BOT_TOKEN_{0}', matrix.bot.secrets)] }}
+          TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
+          GEMINI_API_KEY: ${{ secrets[format('GEMINI_API_KEY_{0}', matrix.bot.secrets)] }}
+          ALLOWED_CHAT_ID: ${{ secrets.ALLOWED_CHAT_ID }}
+
+      - name: Point Telegram at the worker
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets[format('TELEGRAM_BOT_TOKEN_{0}', matrix.bot.secrets)] }}
+          TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
+          MAIN_URL: ${{ vars.WORKER_URL }}
+          DEPLOYED_URL: ${{ steps.deploy.outputs.deployment-url }}
+        run: |
+          # Same workers.dev subdomain as the main bot: https://<name>.<subdomain>.workers.dev
+          url="${DEPLOYED_URL:-}"
+          if [ -n "$MAIN_URL" ]; then url="https://$NAME.${MAIN_URL#https://*.}"; url="${url%/}"; fi
+          if [ -z "$url" ]; then echo "::error::Couldn't work out $NAME's address. Set the WORKER_URL variable (see README)."; exit 1; fi
+          echo "Webhook: $url/"
+          api="https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}"
+          curl -fsS --retry 4 --retry-all-errors --retry-delay 5 "$api/setWebhook" \
+            --form-string "url=${url}/" \
+            --form-string "secret_token=${TELEGRAM_WEBHOOK_SECRET}" \
+            --form-string 'allowed_updates=["message"]' > /dev/null
+          curl -fsS --retry 4 --retry-all-errors --retry-delay 5 "$api/setMyCommands" -H 'content-type: application/json' -d '{"commands":[
+            {"command":"list","description":"Show your sources"},
+            {"command":"add","description":"Follow a new site (I\u0027ll ask for the link)"},
+            {"command":"remove","description":"Stop following a site (I\u0027ll ask which)"},
+            {"command":"check","description":"Check all sources now"},
+            {"command":"updates","description":"Turn on automatic updates"},
+            {"command":"version","description":"Which version this bot runs"},
+            {"command":"help","description":"How to use this bot"}]}' > /dev/null
+          echo "Webhook and command menu registered for $NAME."
+
