@@ -17,7 +17,7 @@ jobs:
     env:
       ORIGINAL: limyuzheng88/ai-news-bot
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Find the newest version live on the original bot
         id: release
