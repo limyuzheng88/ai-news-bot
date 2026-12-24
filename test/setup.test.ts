@@ -154,23 +154,48 @@ describe("self-setup for a friend's copy", () => {
 });
 
 describe("setup page: automatic updates box", () => {
-  it("builds the same one-tap link as /updates once a repo address is typed", async () => {
+  async function loadPage() {
     telegram();
-    const html = await (await visitSetup(freshEnv())).text();
-    expect(html).toContain("Turn on automatic updates");
+    const html = await (await visitSetup(freshEnv())).text(); // served at https://amy-bot.amy.workers.dev/
     const script = html.match(/<script>([\s\S]*?)<\/script>/)![1];
-    // a tiny stand-in for the browser page
     const listeners: Record<string, () => void> = {};
-    const input = { value: "", addEventListener: (_: string, fn: () => void) => { listeners.input = fn; } };
+    const field = (value = "") => ({ value, addEventListener: (_: string, fn: () => void) => { listeners[Object.keys(listeners).length] = fn; } });
+    const user = field();
+    const repo = field(html.match(/id="ghrepo"[^>]*value="([^"]*)"/)?.[1] ?? "");
     const btn: any = { style: {}, href: "#" };
-    const document = { getElementById: (id: string) => (id === "repo" ? input : btn) };
+    const document = { getElementById: (id: string) => ({ ghuser: user, ghrepo: repo } as any)[id] ?? btn };
     new Function("document", "URLSearchParams", script)(document, URLSearchParams);
+    const fire = () => Object.values(listeners).forEach((fn) => fn());
+    return { html, user, repo, btn, fire };
+  }
 
-    input.value = "hello"; listeners.input();
-    expect(btn.href).toBe("#");
-    input.value = "https://github.com/amy/finance-news-bot"; listeners.input();
+  it("asks only for the GitHub username: the repo name is pre-filled from the bot's own address", async () => {
+    const { html, repo } = await loadPage();
+    expect(html).toContain('placeholder="your-github-username"');
+    expect(repo.value).toBe("amy-bot");
+  });
+
+  it("builds the same one-tap link as /updates once the username is typed", async () => {
+    const { user, btn, fire } = await loadPage();
     const { updatesLink } = await import("../src/updates");
-    expect(btn.href).toBe(updatesLink({ owner: "amy", repo: "finance-news-bot" }));
+    fire();
+    expect(btn.href).toBe("#"); // nothing typed yet
+    user.value = "amy"; fire();
+    expect(btn.href).toBe(updatesLink({ owner: "amy", repo: "amy-bot" }));
     expect(btn.style.pointerEvents).toBe("auto");
+  });
+
+  it("also accepts a full GitHub address pasted into the username box", async () => {
+    const { user, btn, fire } = await loadPage();
+    const { updatesLink } = await import("../src/updates");
+    user.value = "https://github.com/amy/finance-news-bot"; fire();
+    expect(btn.href).toBe(updatesLink({ owner: "amy", repo: "finance-news-bot" }));
+  });
+
+  it("shows both steps on one page: open the bot, then turn on updates", async () => {
+    const { html } = await loadPage();
+    expect(html.indexOf("Open @amy_news_bot")).toBeGreaterThan(-1);
+    expect(html.indexOf("Open @amy_news_bot")).toBeLessThan(html.indexOf("Turn on automatic updates"));
+    expect(html).toMatch(/Step 1[\s\S]*Step 2/);
   });
 });

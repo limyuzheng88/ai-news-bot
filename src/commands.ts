@@ -106,13 +106,13 @@ export interface Reply {
 }
 
 const UPDATES_ASK =
-  "Send me the address of <b>your copy of this bot on GitHub</b>, e.g. <code>github.com/your-name/your-bot</code>\n" +
+  "Send me the address of <b>your copy of this bot on GitHub</b>, e.g. <code>github.com/your-github-username/your-bot</code>\n" +
   "(Cloudflare showed it when you deployed; it's also on github.com under your repositories.)\n\nOr send <i>cancel</i>.";
 
 function updatesReply(input: string): Reply {
   const repo = parseRepo(input);
   if (!repo) {
-    return { html: "That doesn't look like a GitHub repo address. It should look like <code>github.com/your-name/your-bot</code>. Send /updates to try again." };
+    return { html: "That doesn't look like a GitHub repo address. It should look like <code>github.com/your-github-username/your-bot</code>. Send /updates to try again." };
   }
   return {
     html: [
@@ -153,7 +153,7 @@ export async function handleMessage(env: Env, text: string): Promise<Reply> {
     if (cmd === "/updates") {
       if (args.length) return updatesReply(args.join(" "));
       await env.STATE.put(PENDING_KEY, "/updates", { expirationTtl: PENDING_TTL_SECONDS });
-      return { html: UPDATES_ASK, awaitInput: "github.com/your-name/your-bot" };
+      return { html: UPDATES_ASK, awaitInput: "github.com/your-github-username/your-bot" };
     }
     if (cmd === "/version") {
       const note = VERSION === "unreleased" ? "\nIt hasn't been updated since it was set up. Send /updates to turn on automatic updates." : "";

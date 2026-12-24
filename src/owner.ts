@@ -75,6 +75,8 @@ function page(title: string, body: string): Response {
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } });
 }
 
+const FIELD = "width:100%;box-sizing:border-box;padding:.7rem;border:1px solid #ccc;border-radius:.5rem;font-size:1rem";
+
 const FIX_SETTING = (name: string) =>
   `<ol><li>Open <a href="https://dash.cloudflare.com/?to=/:account/workers-and-pages">Cloudflare → Workers &amp; Pages</a> and click your bot.</li>
 <li>Go to <b>Settings → Variables and Secrets</b>, click <b>Edit</b> next to <code>${name}</code>, paste the correct value and click <b>Deploy</b>.</li>
@@ -135,6 +137,8 @@ ${FIX_SETTING("TELEGRAM_BOT_TOKEN")}`,
     await env.STATE.put(CLAIM_KEY, code);
   }
   const link = `https://t.me/${encodeURIComponent(me.result.username)}?start=${code}`;
+  // The Deploy form names the GitHub repo after the Worker, and a workers.dev address starts with the Worker's name.
+  const repoGuess = new URL(request.url).hostname.split(".")[0];
   const geminiWarning = (await geminiKeyLooksWrong(env))
     ? `<p class="warn">⚠️ Your <b>Gemini key</b> doesn't seem to work, so posts will arrive without summaries. Get one at <a href="https://aistudio.google.com/apikey">aistudio.google.com/apikey</a>, then:</p>${FIX_SETTING("GEMINI_API_KEY")}`
     : "";
@@ -142,24 +146,35 @@ ${FIX_SETTING("TELEGRAM_BOT_TOKEN")}`,
   return page(
     "Your news bot is ready",
     `<h1>🎉 Your news bot is ready</h1>
-<p>One last step: tap the button, then tap <b>Start</b> in Telegram.</p>
+<h2 style="font-size:1.15rem">Step 1: open your bot</h2>
+<p>Tap the button, then tap <b>Start</b> in Telegram.</p>
 <a class="btn" href="${escape(link)}">Open @${escape(me.result.username)} in Telegram</a>
 <p class="note">The first person to tap this button becomes the bot's owner, and the bot ignores everyone else. So do it now, and don't share this page.</p>
 ${geminiWarning}
-<h2 style="font-size:1.15rem;margin-top:2rem">🔄 Turn on automatic updates</h2>
-<p>So your bot gets new features and fixes by itself. Paste your copy's GitHub address (Cloudflare showed it when you deployed), tap the button, then tap <b>Commit changes</b> on GitHub. You can also do this later by sending <code>/updates</code> to your bot.</p>
-<input id="repo" placeholder="github.com/your-name/your-bot" style="width:100%;box-sizing:border-box;padding:.7rem;border:1px solid #ccc;border-radius:.5rem;font-size:1rem">
+<h2 style="font-size:1.15rem;margin-top:2rem">Step 2: 🔄 turn on automatic updates</h2>
+<p>So your bot gets new features and fixes by itself. Come back to this page after step 1, type your <b>GitHub username</b>, tap the button, then tap <b>Commit changes</b> on GitHub. (You can also do this later by sending <code>/updates</code> to your bot.)</p>
+<label style="display:block;margin:.6rem 0 .2rem">Your GitHub username</label>
+<input id="ghuser" placeholder="your-github-username" autocapitalize="off" autocorrect="off" spellcheck="false" style="${FIELD}">
+<label style="display:block;margin:.6rem 0 .2rem">Your bot's GitHub repo <span style="color:#666">(filled in for you; change it only if you named it differently)</span></label>
+<input id="ghrepo" value="${escape(repoGuess)}" autocapitalize="off" autocorrect="off" spellcheck="false" style="${FIELD}">
 <a id="upd" class="btn" style="background:#2da44e;opacity:.5;pointer-events:none" href="#">Turn on automatic updates</a>
 <script>
 const WF = ${JSON.stringify(CALLER_WORKFLOW).replace(/</g, "\\u003c")};
-const input = document.getElementById("repo"), btn = document.getElementById("upd");
-input.addEventListener("input", () => {
-  const m = input.value.trim().replace(/^https?:\\/\\//i, "").replace(/^www\\./i, "").replace(/^github\\.com\\//i, "").match(/^([A-Za-z0-9][A-Za-z0-9._-]*)\\/([A-Za-z0-9][A-Za-z0-9._-]*?)(?:\\.git)?(?:[\\/?#].*)?$/);
-  if (!m) { btn.style.opacity = ".5"; btn.style.pointerEvents = "none"; btn.href = "#"; return; }
+const user = document.getElementById("ghuser"), repo = document.getElementById("ghrepo"), btn = document.getElementById("upd");
+const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+function update() {
+  let owner = user.value.trim(), name = repo.value.trim();
+  // A full address pasted into the username box also works.
+  const full = owner.replace(/^https?:\\/\\//i, "").replace(/^www\\./i, "").replace(/^github\\.com\\//i, "").match(/^([^/]+)\\/([^/?#]+)/);
+  if (full) { owner = full[1]; name = full[2].replace(/\\.git$/i, ""); }
+  const ok = NAME.test(owner) && NAME.test(name) && !owner.includes("..") && !name.includes("..");
+  if (!ok) { btn.style.opacity = ".5"; btn.style.pointerEvents = "none"; btn.href = "#"; return; }
   const q = new URLSearchParams({ filename: ".github/workflows/update-from-original.yml", value: WF });
-  btn.href = "https://github.com/" + encodeURIComponent(m[1]) + "/" + encodeURIComponent(m[2]) + "/new/main?" + q.toString();
+  btn.href = "https://github.com/" + encodeURIComponent(owner) + "/" + encodeURIComponent(name) + "/new/main?" + q.toString();
   btn.target = "_blank"; btn.style.opacity = "1"; btn.style.pointerEvents = "auto";
-});
+}
+user.addEventListener("input", update);
+repo.addEventListener("input", update);
 </script>`,
   );
 }

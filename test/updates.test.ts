@@ -52,7 +52,7 @@ describe("/updates and /version", () => {
     expect((await handleMessage(env, "/updates amy/finance-news-bot")).button?.url).toContain("github.com/amy/finance-news-bot/new/main");
     const bad = await handleMessage(env, "/updates hello");
     expect(bad.button).toBeUndefined();
-    expect(bad.html).toMatch(/github\.com\/your-name\/your-bot/);
+    expect(bad.html).toMatch(/github\.com\/your-github-username\/your-bot/);
   });
 
   it("/version says which release the bot runs", async () => {
