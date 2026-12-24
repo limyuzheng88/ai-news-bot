@@ -1,7 +1,7 @@
 name: Update from the original
 on:
   schedule:
-    - cron: "23 19 * * *" # daily, 03:23 Singapore time
+    - cron: "17 * * * *" # every hour
   workflow_dispatch:
 permissions:
   contents: write

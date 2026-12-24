@@ -25,7 +25,7 @@ Your copy is completely yours: your own list of sources, running on your own fre
 **You'll need:** Telegram on your phone, a Google account, and free **GitHub** and **Cloudflare** accounts. You can create those two during step 3.
 
 1. **Create your bot.** In Telegram, open **@BotFather** and send `/newbot`. Pick any name, then a username ending in `bot` (e.g. `amy_ai_news_bot`). Copy the **token** it sends you; it looks like `123456789:AAH…`.
-2. **Get a free Gemini key.** Open [aistudio.google.com/apikey](https://aistudio.google.com/apikey), sign in with Google, click **Create API key**, and copy it.
+2. **Get a free Gemini key.** Open [aistudio.google.com/apikey](https://aistudio.google.com/apikey), sign in with Google, click **Create API key**, and copy it. Making more than one bot? Create each key **in a new project** (AI Studio offers this when you create a key): Gemini's free limits are per project, so each bot then gets its own.
 3. **Tap this button:**
 
    [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/limyuzheng88/ai-news-bot)
@@ -43,7 +43,7 @@ That's it: the bot replies "You're all set!" and starts sending you new posts wi
 - **Only you can use your bot.** The first person to tap the button in step 4 becomes its owner, so don't share that page.
 - **If the page says your bot token or Gemini key is wrong,** it shows you how to fix it in Cloudflare.
 - **GitHub may email you about "Dependabot" update suggestions.** You can ignore them.
-- **With automatic updates on (step 5), your copy keeps itself up to date.** Once a night it checks for a new version of this project. If there is one and its tests pass, it updates and Cloudflare redeploys your bot. Your sources and settings are kept. Send `/version` to see which version you're on.
+- **With automatic updates on (step 5), your copy keeps itself up to date.** Every hour it checks for a newer version of this project. When the original bot has been running one successfully and its tests pass, your copy updates and Cloudflare redeploys your bot. Your sources and settings are kept. Send `/version` to see which version you're on.
 - **If updates stop arriving:** GitHub pauses daily jobs in repos with no activity for 60 days. Open your copy on GitHub → **Actions** → **Update from the original** → **Enable workflow** (or **Run workflow**).
 
 ---
@@ -117,16 +117,19 @@ The bot is designed not to flood you:
 - It sends at most 3 posts per check. Any extras arrive at the next check.
 - If a site suddenly shows lots of "new" links (usually because it was redesigned), the bot marks them seen instead of sending them.
 
-## Sending updates to your friends' copies
+## How updates reach everyone's bots
 
-Friends' copies that have **automatic updates turned on** update only from a **release**, not from every merge, so you decide when they get a new version:
+There's nothing to publish: **merging into `main` is the release.**
 
-1. Merge your changes into `main` as usual and check your own bot is happy.
-2. On GitHub, open **Releases → Draft a new release**. Click **Choose a tag**, type a new version such as `v1.2`, and click **Publish release**.
+1. Merge a pull request. Its tests must pass first, as `main` is protected.
+2. The **Deploy** workflow tests again and deploys **your own bot first**.
+3. Every copy with automatic updates turned on (your other topic bots and your friends' bots) checks hourly for the newest version that **deployed successfully to your bot**. It downloads it, runs the tests again and, if they pass, updates itself. Cloudflare then redeploys that bot.
 
-Within a day, each copy downloads that release, runs the tests and, if they pass, updates itself. Each copy's update file is tiny: it runs `.github/workflows/update-copy.yml` from this repo, so changes to the update process itself reach every copy straight away. It never overwrites a copy's `wrangler.toml` (its Worker name and storage ID), its GitHub workflows, or its data. Changes to `.github/` workflow files don't reach copies, because GitHub doesn't let automated jobs change workflow files.
+So a merge reaches every bot within about an hour, and a version that fails to deploy to your bot never reaches anyone. `/version` shows the same `main@<commit>` on your bot and on each up-to-date copy.
 
-**Copies made before automatic updates existed** (anything set up before release `v1.1.0`) don't have the `/updates` command yet. Send `/updates github.com/their-name/their-bot` to **your own** bot: it replies with their one-tap link, which you can forward to them.
+Updates never overwrite a copy's `wrangler.toml` (its Worker name and storage ID), its GitHub workflows, or its data. Each copy's update file is tiny: it runs `.github/workflows/update-copy.yml` from this repo, so changes to the update process itself reach every copy straight away.
+
+**Copies set up before `/updates` existed** don't have that command yet. Send `/updates github.com/their-name/their-bot` to **your own** bot: it replies with their one-tap link, which you can forward to them. **Copies that turned on updates before hourly checks existed** check once a night instead. They can change the `cron:` line in `.github/workflows/update-from-original.yml` to `"17 * * * *"` to check hourly.
 
 ## Changing the code (the CI/CD flow)
 
@@ -147,7 +150,7 @@ To change the AI model, edit `GEMINI_MODEL` (main model) and `GEMINI_FALLBACK_MO
 src/index.ts      webhook (commands) + cron entry point
 src/commands.ts   /add /list /remove /check /help
 src/owner.ts      self-setup page, owner claim link, derived webhook secret
-scripts/sync-from-original.mjs   updates a friend's copy to a new release (keeps its settings)
+scripts/sync-from-original.mjs   updates a copy to the original's newest version (keeps its settings)
 src/check.ts      the scheduled check: new-post detection, limits, delivery
 src/sources.ts    fetching sites, feed discovery
 src/parse.ts      RSS/Atom parsing, page link extraction, HTML → text
