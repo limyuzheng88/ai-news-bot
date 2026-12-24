@@ -1,0 +1,69 @@
+name: Update a copy from the original (reusable)
+
+# The real update logic. Each copy's tiny .github/workflows/update-from-original.yml
+# calls this file, so improvements here reach every copy without anyone redoing setup.
+# Runs in the calling copy's repository, with that copy's GITHUB_TOKEN.
+on:
+  workflow_call:
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    if: github.repository != 'limyuzheng88/ai-news-bot'
+    runs-on: ubuntu-latest
+    env:
+      ORIGINAL: limyuzheng88/ai-news-bot
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Look for a new release of the original
+        id: release
+        run: |
+          tag=$(curl -fsS --retry 3 "https://api.github.com/repos/$ORIGINAL/releases/latest" | jq -r '.tag_name // empty' || true)
+          current=$(cat .upstream-version 2>/dev/null || true)
+          echo "Latest release: ${tag:-none}. This copy: ${current:-unknown}."
+          if [ -n "$tag" ] && [ "$tag" != "$current" ]; then echo "tag=$tag" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Download it
+        if: steps.release.outputs.tag
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/original"
+          curl -fsSL --retry 3 "https://codeload.github.com/$ORIGINAL/tar.gz/refs/tags/$TAG" \
+            | tar -xz -C "$RUNNER_TEMP/original" --strip-components=1
+
+      - uses: actions/setup-node@v4
+        if: steps.release.outputs.tag
+        with:
+          node-version: 22
+
+      - name: Apply it (keeps your settings, sources and workflows)
+        if: steps.release.outputs.tag
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          node "$RUNNER_TEMP/original/scripts/sync-from-original.mjs" "$RUNNER_TEMP/original" .
+          echo "$TAG" > .upstream-version
+          printf 'export const VERSION: string = "%s";\n' "$TAG" > src/version.ts
+
+      - name: Test before deploying
+        if: steps.release.outputs.tag
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+
+      - name: Save the update (Cloudflare then redeploys your bot)
+        if: steps.release.outputs.tag
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "Nothing changed."; exit 0; fi
+          git commit -m "Update to $TAG from the original"
+          git push

@@ -1,4 +1,5 @@
 import type { Env } from "./types";
+import { CALLER_WORKFLOW } from "./updates";
 
 /**
  * Self-setup for copies made with the "Deploy to Cloudflare" button.
@@ -15,6 +16,8 @@ export const BOT_COMMANDS = [
   { command: "add", description: "Follow a new site (I'll ask for the link)" },
   { command: "remove", description: "Stop following a site (I'll ask which)" },
   { command: "check", description: "Check all sources now" },
+  { command: "updates", description: "Turn on automatic updates" },
+  { command: "version", description: "Which version this bot runs" },
   { command: "help", description: "How to use this bot" },
 ];
 
@@ -52,6 +55,8 @@ export const WELCOME = [
   "• /add follows another site (I'll ask for the link)",
   "• /remove drops one",
   "• /check looks for new posts right now",
+  "",
+  "🔄 <b>One more thing:</b> send /updates to turn on automatic updates, so your bot gets new features and fixes by itself.",
 ].join("\n");
 
 const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -140,6 +145,21 @@ ${FIX_SETTING("TELEGRAM_BOT_TOKEN")}`,
 <p>One last step: tap the button, then tap <b>Start</b> in Telegram.</p>
 <a class="btn" href="${escape(link)}">Open @${escape(me.result.username)} in Telegram</a>
 <p class="note">The first person to tap this button becomes the bot's owner, and the bot ignores everyone else. So do it now, and don't share this page.</p>
-${geminiWarning}`,
+${geminiWarning}
+<h2 style="font-size:1.15rem;margin-top:2rem">🔄 Turn on automatic updates</h2>
+<p>So your bot gets new features and fixes by itself. Paste your copy's GitHub address (Cloudflare showed it when you deployed), tap the button, then tap <b>Commit changes</b> on GitHub. You can also do this later by sending <code>/updates</code> to your bot.</p>
+<input id="repo" placeholder="github.com/your-name/your-bot" style="width:100%;box-sizing:border-box;padding:.7rem;border:1px solid #ccc;border-radius:.5rem;font-size:1rem">
+<a id="upd" class="btn" style="background:#2da44e;opacity:.5;pointer-events:none" href="#">Turn on automatic updates</a>
+<script>
+const WF = ${JSON.stringify(CALLER_WORKFLOW).replace(/</g, "\\u003c")};
+const input = document.getElementById("repo"), btn = document.getElementById("upd");
+input.addEventListener("input", () => {
+  const m = input.value.trim().replace(/^https?:\\/\\//i, "").replace(/^www\\./i, "").replace(/^github\\.com\\//i, "").match(/^([A-Za-z0-9][A-Za-z0-9._-]*)\\/([A-Za-z0-9][A-Za-z0-9._-]*?)(?:\\.git)?(?:[\\/?#].*)?$/);
+  if (!m) { btn.style.opacity = ".5"; btn.style.pointerEvents = "none"; btn.href = "#"; return; }
+  const q = new URLSearchParams({ filename: ".github/workflows/update-from-original.yml", value: WF });
+  btn.href = "https://github.com/" + encodeURIComponent(m[1]) + "/" + encodeURIComponent(m[2]) + "/new/main?" + q.toString();
+  btn.target = "_blank"; btn.style.opacity = "1"; btn.style.pointerEvents = "auto";
+});
+</script>`,
   );
 }

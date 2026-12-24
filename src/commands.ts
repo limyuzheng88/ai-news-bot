@@ -4,6 +4,8 @@ import { resolveSource } from "./sources";
 import { deleteSeen, getSources, saveSources } from "./store";
 import { escapeHtml } from "./telegram";
 import type { Env, Source } from "./types";
+import { parseRepo, updatesLink } from "./updates";
+import { VERSION } from "./version";
 
 export const CHAT_CHECK_MAX_ITEMS = 3;
 
@@ -14,6 +16,8 @@ export const HELP = [
   "/list — show your sources",
   "/remove &lt;number&gt; — stop following a source (number from /list)",
   "/check — check all sources now",
+  "/updates — turn on automatic updates for your copy of this bot",
+  "/version — which version this bot is running",
   "/help — this message",
 ].join("\n");
 
@@ -97,6 +101,29 @@ export interface Reply {
   html: string;
   /** When set, the bot waits for the next message as this command's input; the text is the input box hint. */
   awaitInput?: string;
+  /** A tappable link button under the message. */
+  button?: { text: string; url: string };
+}
+
+const UPDATES_ASK =
+  "Send me the address of <b>your copy of this bot on GitHub</b>, e.g. <code>github.com/your-name/your-bot</code>\n" +
+  "(Cloudflare showed it when you deployed; it's also on github.com under your repositories.)\n\nOr send <i>cancel</i>.";
+
+function updatesReply(input: string): Reply {
+  const repo = parseRepo(input);
+  if (!repo) {
+    return { html: "That doesn't look like a GitHub repo address. It should look like <code>github.com/your-name/your-bot</code>. Send /updates to try again." };
+  }
+  return {
+    html: [
+      `<b>Turn on automatic updates</b> for <code>${escapeHtml(repo.owner)}/${escapeHtml(repo.repo)}</code>:`,
+      "1. Tap the button below. GitHub opens with a small file already filled in.",
+      "2. Tap <b>Commit changes…</b>, then <b>Commit changes</b>.",
+      "",
+      "That's it. Each night your copy checks for a new release, tests it, and updates your bot. You can see which version you're on with /version.",
+    ].join("\n"),
+    button: { text: "Turn on automatic updates", url: updatesLink(repo) },
+  };
 }
 
 /** Commands that need something typed after them. Sent alone (e.g. tapped from the menu), the bot asks for it. */
@@ -123,6 +150,15 @@ export async function handleMessage(env: Env, text: string): Promise<Reply> {
         awaitInput: "Link, e.g. anthropic.com/news",
       };
     }
+    if (cmd === "/updates") {
+      if (args.length) return updatesReply(args.join(" "));
+      await env.STATE.put(PENDING_KEY, "/updates", { expirationTtl: PENDING_TTL_SECONDS });
+      return { html: UPDATES_ASK, awaitInput: "github.com/your-name/your-bot" };
+    }
+    if (cmd === "/version") {
+      const note = VERSION === "unreleased" ? "\nIt hasn't been updated since it was set up. Send /updates to turn on automatic updates." : "";
+      return { html: `This bot is running <b>${escapeHtml(VERSION)}</b>.${note}` };
+    }
     if (cmd === "/remove" && !args.length) {
       const sources = await ensureSeeded(env);
       if (!sources.length) return { html: "You have no sources to remove." };
@@ -137,6 +173,7 @@ export async function handleMessage(env: Env, text: string): Promise<Reply> {
 
   if (pending) {
     if (/^cancel$/i.test(trimmed)) return { html: "Cancelled." };
+    if (pending === "/updates") return updatesReply(trimmed);
     return { html: await handleCommand(env, `${pending} ${trimmed}`) };
   }
   return { html: HELP };
