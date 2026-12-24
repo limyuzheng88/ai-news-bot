@@ -1,3 +1,3 @@
-// Overwritten automatically: by a copy's update job with the release it installed (e.g. "v1.1.0"),
-// and by the original bot's deploy with "main@<commit>". Shown by /version.
+// Overwritten automatically with "main@<commit>": by the original bot's deploy, and by a
+// copy's update job with the version it installed. Shown by /version, so they can be compared.
 export const VERSION: string = "unreleased";

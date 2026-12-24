@@ -120,7 +120,7 @@ function updatesReply(input: string): Reply {
       "1. Tap the button below. GitHub opens with a small file already filled in.",
       "2. Tap <b>Commit changes…</b>, then <b>Commit changes</b>.",
       "",
-      "That's it. Each night your copy checks for a new release, tests it, and updates your bot. You can see which version you're on with /version.",
+      "That's it. Every hour your copy checks for updates, tests them, and updates your bot. You can see which version you're on with /version.",
     ].join("\n"),
     button: { text: "Turn on automatic updates", url: updatesLink(repo) },
   };

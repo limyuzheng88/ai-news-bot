@@ -1,6 +1,7 @@
 name: Update a copy from the original (reusable)
 
-# The real update logic. Each copy's tiny .github/workflows/update-from-original.yml
+# The real update logic: copies follow the original's main branch, taking each version
+# once it has deployed successfully to the original bot. Each copy's tiny .github/workflows/update-from-original.yml
 # calls this file, so improvements here reach every copy without anyone redoing setup.
 # Runs in the calling copy's repository, with that copy's GITHUB_TOKEN.
 on:
@@ -18,21 +19,30 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Look for a new release of the original
+      - name: Find the newest version live on the original bot
         id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          tag=$(curl -fsS --retry 3 "https://api.github.com/repos/$ORIGINAL/releases/latest" | jq -r '.tag_name // empty' || true)
+          # The newest commit on the original's main whose Deploy run succeeded: it passed its
+          # tests and is already running on the original bot, so copies never get an untried version.
+          sha=$(curl -fsS --retry 3 -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/$ORIGINAL/actions/workflows/deploy.yml/runs?branch=main&status=success&per_page=1" \
+            | jq -r '.workflow_runs[0].head_sha // empty' || true)
           current=$(cat .upstream-version 2>/dev/null || true)
-          echo "Latest release: ${tag:-none}. This copy: ${current:-unknown}."
-          if [ -n "$tag" ] && [ "$tag" != "$current" ]; then echo "tag=$tag" >> "$GITHUB_OUTPUT"; fi
+          echo "Newest live version: ${sha:-none}. This copy: ${current:-unknown}."
+          if [ -n "$sha" ] && [ "$sha" != "$current" ]; then
+            echo "sha=$sha" >> "$GITHUB_OUTPUT"
+            echo "tag=main@${sha:0:7}" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Download it
         if: steps.release.outputs.tag
         env:
-          TAG: ${{ steps.release.outputs.tag }}
+          SHA: ${{ steps.release.outputs.sha }}
         run: |
           mkdir -p "$RUNNER_TEMP/original"
-          curl -fsSL --retry 3 "https://codeload.github.com/$ORIGINAL/tar.gz/refs/tags/$TAG" \
+          curl -fsSL --retry 3 "https://codeload.github.com/$ORIGINAL/tar.gz/$SHA" \
             | tar -xz -C "$RUNNER_TEMP/original" --strip-components=1
 
       - uses: actions/setup-node@v4
@@ -44,9 +54,10 @@ jobs:
         if: steps.release.outputs.tag
         env:
           TAG: ${{ steps.release.outputs.tag }}
+          SHA: ${{ steps.release.outputs.sha }}
         run: |
           node "$RUNNER_TEMP/original/scripts/sync-from-original.mjs" "$RUNNER_TEMP/original" .
-          echo "$TAG" > .upstream-version
+          echo "$SHA" > .upstream-version
           printf 'export const VERSION: string = "%s";\n' "$TAG" > src/version.ts
 
       - name: Test before deploying
