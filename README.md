@@ -34,7 +34,15 @@ Your copy is completely yours: your own list of sources, running on your own fre
    - **Name your bot:** the form suggests `your-topic-bot`. Replace `your-topic` with your bot's topic, such as `ai-news-bot` or `finance-news-bot`, and give the **KV namespace** the same name plus `-state`, such as `finance-news-bot-state`. Use lowercase letters, numbers and dashes only. If you make more than one bot, each needs different names.
    - **Paste your keys:** your bot token into **TELEGRAM_BOT_TOKEN** and your Gemini key into **GEMINI_API_KEY**.
    - Leave everything else as it is (keep **Cloudflare Access** off), and click **Create and deploy**.
-4. **Open your bot.** When it finishes (about a minute), click your bot's address: it ends in `.workers.dev`. On the page that opens, tap **Open in Telegram**, then **Start**.
+4. **Open your bot's setup page.** When the deploy finishes (about a minute), open your bot's web address in your browser. It's always:
+
+   `https://your-topic-bot.your-subdomain.workers.dev`
+
+   - **`your-topic-bot`** is the project name you chose in step 3, such as `finance-news-bot`.
+   - **`your-subdomain`** is your Cloudflare account's own subdomain. To see it, open [Cloudflare → Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) and look for **Your subdomain** (e.g. `amy.workers.dev`).
+   - **Or skip the typing:** in [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages), click your bot, then click **Visit**, or copy the address ending in `.workers.dev` from its **Domains** section.
+
+   **Bookmark this page.** You'll come back to it in step 5. On it, tap **Open in Telegram**, then **Start**.
 5. **Turn on automatic updates.** Back on the same page, type your **GitHub username** (your bot's repo name is filled in for you) and tap **Turn on automatic updates**. GitHub opens with a small file filled in: tap **Commit changes…**, then **Commit changes**. Missed it? Send `/updates` to your bot at any time and it gives you the same button.
 
 That's it: the bot replies "You're all set!" and starts sending you new posts with summaries, checking every 15 minutes. It starts with three AI sources. For any other topic, `/remove` them and `/add` your own sites.
