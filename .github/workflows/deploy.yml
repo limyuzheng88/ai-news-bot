@@ -42,6 +42,7 @@ jobs:
           sed -i "s/^name = \".*\"$/name = \"$WORKER_NAME\"/" wrangler.toml
           grep -q "^name = \"$WORKER_NAME\"$" wrangler.toml || { echo "::error::Couldn't set the Worker name"; exit 1; }
           echo "Deploying Worker: $WORKER_NAME"
+          printf 'export const VERSION: string = "main@%s";\n' "${GITHUB_SHA::7}" > src/version.ts
 
       - name: Deploy worker and secrets
         uses: cloudflare/wrangler-action@v3
@@ -76,5 +77,7 @@ jobs:
             {"command":"add","description":"Follow a new site (I\u0027ll ask for the link)"},
             {"command":"remove","description":"Stop following a site (I\u0027ll ask which)"},
             {"command":"check","description":"Check all sources now"},
+            {"command":"updates","description":"Turn on automatic updates"},
+            {"command":"version","description":"Which version this bot runs"},
             {"command":"help","description":"How to use this bot"}]}' > /dev/null
           echo "Webhook and command menu registered."

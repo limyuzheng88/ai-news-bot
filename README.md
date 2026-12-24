@@ -35,6 +35,7 @@ Your copy is completely yours: your own list of sources, running on your own fre
    - **Paste your keys:** your bot token into **TELEGRAM_BOT_TOKEN** and your Gemini key into **GEMINI_API_KEY**.
    - Leave everything else as it is (keep **Cloudflare Access** off), and click **Create and deploy**.
 4. **Open your bot.** When it finishes (about a minute), click your bot's address: it ends in `.workers.dev`. On the page that opens, tap **Open in Telegram**, then **Start**.
+5. **Turn on automatic updates.** On the same page, paste your copy's GitHub address (Cloudflare showed it at the end of deploying, e.g. `github.com/your-name/finance-news-bot`) and tap **Turn on automatic updates**. GitHub opens with a small file filled in: tap **Commit changes…**, then **Commit changes**. Missed it? Send `/updates` to your bot at any time and it gives you the same button.
 
 That's it: the bot replies "You're all set!" and starts sending you new posts with summaries, checking every 15 minutes. It starts with three AI sources. For any other topic, `/remove` them and `/add` your own sites.
 
@@ -42,7 +43,7 @@ That's it: the bot replies "You're all set!" and starts sending you new posts wi
 - **Only you can use your bot.** The first person to tap the button in step 4 becomes its owner, so don't share that page.
 - **If the page says your bot token or Gemini key is wrong,** it shows you how to fix it in Cloudflare.
 - **GitHub may email you about "Dependabot" update suggestions.** You can ignore them.
-- **Your copy keeps itself up to date.** Once a day it checks for a new version of this project. If there is one and its tests pass, it updates and Cloudflare redeploys your bot. Your sources and settings are kept.
+- **With automatic updates on (step 5), your copy keeps itself up to date.** Once a night it checks for a new version of this project. If there is one and its tests pass, it updates and Cloudflare redeploys your bot. Your sources and settings are kept. Send `/version` to see which version you're on.
 - **If updates stop arriving:** GitHub pauses daily jobs in repos with no activity for 60 days. Open your copy on GitHub → **Actions** → **Update from the original** → **Enable workflow** (or **Run workflow**).
 
 ---
@@ -118,12 +119,14 @@ The bot is designed not to flood you:
 
 ## Sending updates to your friends' copies
 
-Friends' copies update only from a **release**, not from every merge, so you decide when they get a new version:
+Friends' copies that have **automatic updates turned on** update only from a **release**, not from every merge, so you decide when they get a new version:
 
 1. Merge your changes into `main` as usual and check your own bot is happy.
 2. On GitHub, open **Releases → Draft a new release**. Click **Choose a tag**, type a new version such as `v1.2`, and click **Publish release**.
 
-Within a day, each copy downloads that release, runs the tests and, if they pass, updates itself. It never overwrites a copy's `wrangler.toml` (its Worker name and storage ID), its GitHub workflows, or its data. Changes to `.github/` workflow files don't reach copies, because GitHub doesn't let automated jobs change workflow files.
+Within a day, each copy downloads that release, runs the tests and, if they pass, updates itself. Each copy's update file is tiny: it runs `.github/workflows/update-copy.yml` from this repo, so changes to the update process itself reach every copy straight away. It never overwrites a copy's `wrangler.toml` (its Worker name and storage ID), its GitHub workflows, or its data. Changes to `.github/` workflow files don't reach copies, because GitHub doesn't let automated jobs change workflow files.
+
+**Copies made before automatic updates existed** (anything set up before release `v1.1.0`) don't have the `/updates` command yet. Send `/updates github.com/their-name/their-bot` to **your own** bot: it replies with their one-tap link, which you can forward to them.
 
 ## Changing the code (the CI/CD flow)
 

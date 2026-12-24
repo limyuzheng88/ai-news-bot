@@ -152,3 +152,25 @@ describe("self-setup for a friend's copy", () => {
     expect(calls.length).toBe(0);
   });
 });
+
+describe("setup page: automatic updates box", () => {
+  it("builds the same one-tap link as /updates once a repo address is typed", async () => {
+    telegram();
+    const html = await (await visitSetup(freshEnv())).text();
+    expect(html).toContain("Turn on automatic updates");
+    const script = html.match(/<script>([\s\S]*?)<\/script>/)![1];
+    // a tiny stand-in for the browser page
+    const listeners: Record<string, () => void> = {};
+    const input = { value: "", addEventListener: (_: string, fn: () => void) => { listeners.input = fn; } };
+    const btn: any = { style: {}, href: "#" };
+    const document = { getElementById: (id: string) => (id === "repo" ? input : btn) };
+    new Function("document", "URLSearchParams", script)(document, URLSearchParams);
+
+    input.value = "hello"; listeners.input();
+    expect(btn.href).toBe("#");
+    input.value = "https://github.com/amy/finance-news-bot"; listeners.input();
+    const { updatesLink } = await import("../src/updates");
+    expect(btn.href).toBe(updatesLink({ owner: "amy", repo: "finance-news-bot" }));
+    expect(btn.style.pointerEvents).toBe("auto");
+  });
+});

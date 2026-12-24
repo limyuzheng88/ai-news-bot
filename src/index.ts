@@ -40,7 +40,11 @@ export default {
           String(chatId),
           r.html,
           // Opens the keyboard as a reply to the bot's question, with a hint in the input box.
-          r.awaitInput ? { reply_markup: { force_reply: true, input_field_placeholder: r.awaitInput.slice(0, 64) } } : {},
+          r.awaitInput
+            ? { reply_markup: { force_reply: true, input_field_placeholder: r.awaitInput.slice(0, 64) } }
+            : r.button
+              ? { reply_markup: { inline_keyboard: [[r.button]] } }
+              : {},
         ),
       );
     // Reply in the background so Telegram gets a fast 200 and doesn't retry.
