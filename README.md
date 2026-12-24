@@ -35,7 +35,7 @@ Your copy is completely yours: your own list of sources, running on your own fre
    - **Paste your keys:** your bot token into **TELEGRAM_BOT_TOKEN** and your Gemini key into **GEMINI_API_KEY**.
    - Leave everything else as it is (keep **Cloudflare Access** off), and click **Create and deploy**.
 4. **Open your bot.** When it finishes (about a minute), click your bot's address: it ends in `.workers.dev`. On the page that opens, tap **Open in Telegram**, then **Start**.
-5. **Turn on automatic updates.** On the same page, paste your copy's GitHub address (Cloudflare showed it at the end of deploying, e.g. `github.com/your-name/finance-news-bot`) and tap **Turn on automatic updates**. GitHub opens with a small file filled in: tap **Commit changes…**, then **Commit changes**. Missed it? Send `/updates` to your bot at any time and it gives you the same button.
+5. **Turn on automatic updates.** Back on the same page, type your **GitHub username** (your bot's repo name is filled in for you) and tap **Turn on automatic updates**. GitHub opens with a small file filled in: tap **Commit changes…**, then **Commit changes**. Missed it? Send `/updates` to your bot at any time and it gives you the same button.
 
 That's it: the bot replies "You're all set!" and starts sending you new posts with summaries, checking every 15 minutes. It starts with three AI sources. For any other topic, `/remove` them and `/add` your own sites.
 
