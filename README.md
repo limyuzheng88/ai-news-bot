@@ -22,7 +22,12 @@ Telegram ──webhook──▶ Cloudflare Worker ──▶ KV (sources + alread
 
 Your copy is completely yours: your own list of sources, running on your own free accounts, so it never uses anyone else's limits.
 
-**You'll need:** Telegram on your phone, a Google account, and free **GitHub** and **Cloudflare** accounts. You can create those two during step 3.
+> **Before you start**
+>
+> - **You need free accounts on [GitHub](https://github.com/signup) and [Cloudflare](https://dash.cloudflare.com/sign-up).** The free plans are all this bot needs.
+> - **Create both first, and confirm your email on each.** If your GitHub email isn't confirmed, connecting GitHub in step 3 can fail partway through.
+> - **Have Telegram on your phone and a Google account ready.**
+> - **It takes about 10 minutes, and there's no coding.**
 
 1. **Create your bot.** In Telegram, open **@BotFather** and send `/newbot`. Pick any name, then a username ending in `bot` (e.g. `amy_ai_news_bot`). Copy the **token** it sends you; it looks like `123456789:AAH…`.
 2. **Get a free Gemini key.** Open [aistudio.google.com/apikey](https://aistudio.google.com/apikey), sign in with Google, click **Create API key**, and copy it. Making more than one bot? Create each key **in a new project** (AI Studio offers this when you create a key): Gemini's free limits are per project, so each bot then gets its own.
